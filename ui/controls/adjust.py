@@ -1,8 +1,21 @@
 """Image Adjustment tab — the preprocessing every other tab reads."""
 
-from features.adjust import BLURS, COLOR_SPACES, THRESHOLDS
+from PyQt6.QtGui import QColor
+from PyQt6.QtWidgets import QColorDialog
+
+from features.adjust import BLURS, COLOR_SPACES, COLOUR_RANGES, THRESHOLDS
 
 from .base import Section
+
+# What each tolerance knob means in each Colour space. Grayscale has one
+# intensity; the other two knobs do nothing there and say so.
+CHANNELS = {
+    "BGR": ("Blue", "Green", "Red"),
+    "Grayscale": ("Intensity", "(unused)", "(unused)"),
+    "HSV": ("Hue", "Saturation", "Value"),
+    "LAB": ("Lightness", "A (green-red)", "B (blue-yellow)"),
+    "HLS": ("Hue", "Lightness", "Saturation"),
+}
 
 
 class AdjustTab(Section):
@@ -18,7 +31,7 @@ class AdjustTab(Section):
         self.knob("Gamma", 0.1, 3.0, 1.0, 100, "<1 darkens, >1 lifts shadows", field="gamma")
 
         self.group("Colour space")
-        self.combo(COLOR_SPACES.keys(), field="color_space")
+        self.space = self.combo(COLOR_SPACES.keys(), field="color_space")
         self.note(
             "Converted <b>before</b> everything downstream, so edges, keypoints and "
             "texture all measure the space you pick here. HSV, HLS and LAB are drawn "
@@ -34,7 +47,7 @@ class AdjustTab(Section):
         self.note("Median beats Gaussian on salt-and-pepper noise and keeps edges sharper.")
 
         self.group("Threshold")
-        self.combo(THRESHOLDS, field="threshold_kind")
+        self.kind = self.combo(THRESHOLDS, field="threshold_kind")
         self.knob("Level", 0, 255, 127, tip="ignored by Otsu and the adaptive modes",
                   field="threshold", cast=int)
         self.knob(
@@ -47,6 +60,28 @@ class AdjustTab(Section):
             "looks wrong is usually a threshold that is wrong. Switch the view to "
             "<i>Threshold</i> to see exactly what it is being handed."
         )
+
+        self.group("Colour range")
+        # The Target colour has no widget of its own: the swatch shows it and the
+        # dialog and eyedropper set it, so it is kept here and added to values().
+        self.target = (0, 0, 255)  # BGR, Settings' default
+        self.swatch = self.button("", self.choose_colour)
+        self.swatch.setToolTip("Target colour: click to choose it in a colour dialog")
+        self.pick = self.button("Pick from image", lambda: None)
+        self.tolerances = [
+            self.knob("", 0, 255, value, tip="± around the Target colour, in this channel",
+                      field=f"colour_tol_{i}", cast=int)
+            for i, value in ((1, 15), (2, 60), (3, 60))
+        ]
+        self.note(
+            "Applies only when the Threshold is <b>Colour range</b> (keep the pixels near "
+            "the Target colour) or <b>Ignore colour range</b> (keep everything else). "
+            "Tolerances are read in the Colour space above; hue wraps around, so red "
+            "works. Picking a colour switches the Threshold to Colour range."
+        )
+        self.space.currentTextChanged.connect(self.relabel)
+        self.relabel(self.space.currentText())
+        self.paint_swatch()
 
         self.group("Selection")
         self.enabled = self.check("Limit analysis to a region", field="roi_on")
@@ -65,6 +100,50 @@ class AdjustTab(Section):
         )
 
         self.stretch()
+
+    # --- Colour range -------------------------------------------------------
+
+    def relabel(self, space: str) -> None:
+        """Name the tolerance knobs after the current Colour space's channels."""
+        for knob, name in zip(self.tolerances, CHANNELS.get(space, CHANNELS["BGR"])):
+            knob.label.setText(f"{name} ±")
+
+    def paint_swatch(self) -> None:
+        b, g, r = self.target
+        text = "black" if (0.299 * r + 0.587 * g + 0.114 * b) > 128 else "white"
+        self.swatch.setText(f"Target colour  #{r:02x}{g:02x}{b:02x}")
+        self.swatch.setStyleSheet(f"background: rgb({r}, {g}, {b}); color: {text};")
+
+    def choose_colour(self) -> None:
+        b, g, r = self.target
+        colour = QColorDialog.getColor(QColor(r, g, b), self, "Target colour")
+        if colour.isValid():
+            self.set_target((colour.blue(), colour.green(), colour.red()))
+
+    def set_target(self, bgr: tuple[int, int, int]) -> None:
+        """New Target colour. Switches the Threshold to Colour range if it is
+        neither colour kind, so a pick always has a visible effect. One push."""
+        self.target = tuple(int(v) for v in bgr)
+        self.paint_swatch()
+        if self.kind.currentText() not in COLOUR_RANGES:
+            self.kind.blockSignals(True)
+            self.kind.setCurrentText("Colour range")
+            self.kind.blockSignals(False)
+        self.changed.emit()
+
+    def values(self) -> dict:
+        b, g, r = self.target
+        return {**super().values(), "target_b": b, "target_g": g, "target_r": r}
+
+    def restore(self, data: dict) -> None:
+        super().restore(data)
+        b, g, r = self.target
+        self.target = tuple(
+            int(data.get(key, old)) for key, old in
+            (("target_b", b), ("target_g", g), ("target_r", r))
+        )
+        self.paint_swatch()
+        self.relabel(self.space.currentText())
 
     def reset_region(self) -> None:
         """Back to the whole frame, without disturbing the other three tabs."""

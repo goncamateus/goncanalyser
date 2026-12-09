@@ -59,9 +59,10 @@ class Knob(QWidget):
         self.readout = QLabel()
         self.readout.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
 
+        self.label = QLabel(name)  # kept: some knobs are renamed with the context
         grid = QGridLayout(self)
         grid.setContentsMargins(0, 2, 0, 2)
-        grid.addWidget(QLabel(name), 0, 0)
+        grid.addWidget(self.label, 0, 0)
         grid.addWidget(self.readout, 0, 1)
         grid.addWidget(self.slider, 1, 0, 1, 2)
         if tip:
@@ -310,9 +311,11 @@ def _demo() -> None:
 
         # A field name Settings does not have raises deep in the worker on the
         # first frame, far from the typo that caused it.
-        unknown = set(tab._fields) - known
+        # values(), not _fields: a tab may report a field no widget holds (the
+        # Adjust tab's Target colour), and values() is the actual contract.
+        unknown = set(tab.values()) - known
         assert not unknown, f"{name} declares fields Settings has no room for: {unknown}"
-        declared |= set(tab._fields)
+        declared |= set(tab.values())
 
         # values() and restore() are generated from the same declaration, so they
         # must be exact inverses. They stop being so the moment a `cast` has no
