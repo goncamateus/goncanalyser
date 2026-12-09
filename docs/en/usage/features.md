@@ -119,7 +119,7 @@ normal.
 
 | Name | Field | Type | Range | Default | Description |
 |---|---|---|---|---|---|
-| Kind | `threshold_kind` | choice | `None`, `Binary`, `Binary inverted`, `Otsu`, `Adaptive mean`, `Adaptive Gaussian` | `None` | Which rule |
+| Kind | `threshold_kind` | choice | `None`, `Binary`, `Binary inverted`, `Otsu`, `Adaptive mean`, `Adaptive Gaussian`, `Colour range`, `Ignore colour range` | `None` | Which rule. The two colour kinds are set up in the **Colour range** group below |
 | Level | `threshold` | int | 0 … 255 | `127` | Cut point. **Ignored** by Otsu and both adaptive modes |
 | Adaptive neighbourhood | `adaptive_block` | int | 3 … 51 | `11` | The two adaptive modes only. Odd, clamped to ≥ 3 |
 
@@ -154,6 +154,52 @@ noise into structure; large blocks approach a global threshold and stop compensa
 gradient you switched adaptive on for.
 
 ![The five threshold modes](../assets/images/adjust_threshold_kind.jpg)
+
+### Colour range
+
+Two Threshold kinds that cut by **colour** instead of grey level. `Colour range` keeps the
+pixels close to a **Target colour**; `Ignore colour range` keeps every pixel *except* those,
+for when the colour you pick is the one you do not want, such as a green background.
+
+| Name | Field | Type | Range | Default | Description |
+|---|---|---|---|---|---|
+| Target colour | `target_b`, `target_g`, `target_r` | int ×3 | 0 … 255 | pure red | The colour to keep (or to ignore), stored as BGR |
+| Tolerance 1 | `colour_tol_1` | int | 0 … 255 | `15` | ± on the first channel of the current Colour space (Hue in HSV/HLS, Blue in BGR, Lightness in LAB, Intensity in Grayscale) |
+| Tolerance 2 | `colour_tol_2` | int | 0 … 255 | `60` | ± on the second channel. Unused in Grayscale |
+| Tolerance 3 | `colour_tol_3` | int | 0 … 255 | `60` | ± on the third channel. Unused in Grayscale |
+
+**Setting the Target colour.** The swatch button opens a colour dialog (wheel, HSV/RGB
+fields, hex). **Pick from image** arms an eyedropper: the next click on the viewer takes the
+average colour of a 5×5 patch of the **decoded frame** under the cursor, after brightness,
+contrast, saturation and gamma, so the colour you pick is the one the mask compares against.
+It works whatever view is on screen, including false colour or a mask, and outside a region
+too. Picking a colour, either way, switches the Threshold to `Colour range` unless it is
+already one of the two colour kinds.
+
+!!! note "Compared in the current Colour space"
+
+    The Target colour is stored as a real colour, so switching HSV → LAB keeps the same red.
+    The tolerances are read in whichever Colour space is selected, and the knobs are relabelled
+    to match. In HSV and HLS the hue **wraps around**: a red target near H = 0 also keeps the
+    reds near H = 179. A hue tolerance of 90 or more keeps every hue.
+
+    Smoothing runs before the threshold and averages hue as a plain number, so where reds
+    from both sides of the 0/179 seam meet, the blur can produce mid-range hues at their
+    edges. Raise the hue tolerance, or leave the blur off, if a red mask comes out ragged.
+
+#### Effect analysis
+
+**Tolerance.** Small tolerances keep only the core of the colour; as they grow the mask
+reaches into neighbouring shades, and once the hue tolerance covers the whole axis only
+saturation and value still decide. HSV is usually the space to start in: hue holds steady
+under lighting changes that move all three BGR channels at once.
+
+![Colour range in HSV, from ±10 to ±100 on every channel](../assets/images/adjust_colour_range_tolerance.jpg)
+
+**Colour range vs Ignore colour range.** Same Target colour, same tolerances, complementary
+masks. Like every Threshold, the result is what the contour finder and blob detector measure.
+
+![Source, Colour range and Ignore colour range on the same Target colour](../assets/images/adjust_colour_range_kind.jpg)
 
 ### Selection — region of interest
 

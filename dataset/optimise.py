@@ -50,7 +50,7 @@ import optuna
 
 from core.pipeline import analyse as run_chain
 from core.settings import Settings
-from features.adjust import BLURS, COLOR_SPACES, THRESHOLDS, to_gray
+from features.adjust import BLURS, COLOR_SPACES, COLOUR_RANGES, THRESHOLDS, to_gray
 from features.structure import CONTOUR_MODES
 
 from .coco import load, plan, read
@@ -75,7 +75,10 @@ SPACE: dict[str, tuple] = {
     "color_space": ("cat", tuple(COLOR_SPACES)),
     "blur_kind": ("cat", BLURS),
     "blur": ("int", 0, 31),
-    "threshold_kind": ("cat", THRESHOLDS),
+    # Not the Colour range kinds: without the Target colour and its tolerances in
+    # the search they would only ever try the default red. Searching those is its
+    # own feature (see issue #3, Out of Scope).
+    "threshold_kind": ("cat", tuple(k for k in THRESHOLDS if k not in COLOUR_RANGES)),
     "threshold": ("int", 0, 255),
     "adaptive_block": ("int", 3, 51),
     "contour_mode": ("cat", tuple(CONTOUR_MODES)),

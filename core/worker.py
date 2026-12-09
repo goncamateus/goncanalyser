@@ -62,6 +62,10 @@ class Worker(QThread):
         self.motion = MotionState()
         self._running = True
         self._index = 0  # the frame being displayed
+        # The decoded frame on screen, for the eyedropper. Rebound, never written
+        # into, so the GUI thread can read it without a lock — same deal as
+        # `settings`. None until the first frame is decoded.
+        self.raw: np.ndarray | None = None
         self._seek: int | None = None
 
     # --- control surface, all called from the GUI thread --------------------
@@ -126,6 +130,7 @@ class Worker(QThread):
                 continue
 
             last_state = (s, previews)
+            self.raw = raw
             # `at` names the frame, which is what lets the motion state tell a
             # step forward from a seek from a paused re-render of the same frame.
             result = analyse(raw, s, self.motion.at(self._index))

@@ -23,6 +23,7 @@ class Viewer(QLabel):
     """Shows frames, and can have a rectangle dragged on it."""
 
     selected = pyqtSignal(int, int, int, int)  # x, y, w, h in *image* pixels
+    picked = pyqtSignal(int, int)  # x, y in *image* pixels, from the eyedropper
     # Double-clicking the empty placeholder is the obvious thing to try when the
     # window opens with nothing in it; only fires while there is no source, so it
     # cannot throw away a loaded frame by accident.
@@ -38,6 +39,7 @@ class Viewer(QLabel):
 
         self.source_size = QSize(0, 0)  # frame pixels, set by the window
         self._arming = False
+        self._picking = False
         self._band = QRubberBand(QRubberBand.Shape.Rectangle, self)
         self._origin = QPoint()
 
@@ -56,9 +58,18 @@ class Viewer(QLabel):
 
     def arm(self, on: bool = True) -> None:
         """Next drag draws a rectangle. Disarms itself once one is drawn."""
+        self._picking = False  # one mode at a time
         self._arming = on and not self.source_size.isEmpty()
         self.setCursor(
             Qt.CursorShape.CrossCursor if self._arming else Qt.CursorShape.ArrowCursor
+        )
+
+    def arm_pick(self, on: bool = True) -> None:
+        """Next click picks the point under it. Disarms itself after one click."""
+        self._arming = False  # one mode at a time
+        self._picking = on and not self.source_size.isEmpty()
+        self.setCursor(
+            Qt.CursorShape.CrossCursor if self._picking else Qt.CursorShape.ArrowCursor
         )
 
     @property
@@ -85,6 +96,10 @@ class Viewer(QLabel):
         return QPoint(min(max(0, x), iw - 1), min(max(0, y), ih - 1))
 
     def mousePressEvent(self, event) -> None:
+        if self._picking and event.button() == Qt.MouseButton.LeftButton:
+            self.arm_pick(False)
+            point = self.to_image(event.pos())
+            return self.picked.emit(point.x(), point.y())
         if not self._arming or event.button() != Qt.MouseButton.LeftButton:
             return super().mousePressEvent(event)
         self._origin = event.pos()

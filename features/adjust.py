@@ -44,7 +44,11 @@ THRESHOLDS = (
     "Otsu",
     "Adaptive mean",
     "Adaptive Gaussian",
+    "Colour range",
+    "Ignore colour range",
 )
+
+COLOUR_RANGES = ("Colour range", "Ignore colour range")
 
 
 def odd_kernel(size: int) -> int:
@@ -108,6 +112,65 @@ def threshold(gray: np.ndarray, s: Settings) -> np.ndarray:
     return cv2.adaptiveThreshold(gray, 255, method, cv2.THRESH_BINARY, block, 2)
 
 
+# Spaces whose first channel is hue. OpenCV stores 8-bit hue as 0..179, and the
+# axis is a circle: 179 and 0 are neighbouring reds.
+HUE_SPACES = ("HSV", "HLS")
+HUE_PERIOD = 180
+
+
+def colour_range(frame: np.ndarray, s: Settings) -> np.ndarray:
+    """Single-channel mask of the pixels near the Target colour, per channel."""
+    # `frame` is already in the current Colour space, so the target joins it there.
+    bgr = np.array([[[s.target_b, s.target_g, s.target_r]]], dtype=np.uint8)
+    target = to_color_space(bgr, s.color_space)[0, 0].astype(int)
+    tol = np.array([s.colour_tol_1, s.colour_tol_2, s.colour_tol_3], dtype=int)
+    if s.color_space == "Grayscale":
+        # Three copies of one intensity: only the first tolerance means anything.
+        tol[1:] = tol[0]
+    lo, hi = target - tol, target + tol
+
+    # Each window is one (lo, hi) pair for inRange. On a hue axis a window that
+    # spans the whole circle keeps every hue, and one that runs off either end
+    # is split in two at the seam.
+    windows = [(lo, hi)]
+    if s.color_space in HUE_SPACES:
+        if 2 * tol[0] + 1 >= HUE_PERIOD:
+            lo[0], hi[0] = 0, HUE_PERIOD - 1
+        elif lo[0] < 0 or hi[0] >= HUE_PERIOD:
+            shift = HUE_PERIOD if lo[0] < 0 else -HUE_PERIOD
+            wrapped_lo, wrapped_hi = lo.copy(), hi.copy()
+            wrapped_lo[0] += shift
+            wrapped_hi[0] += shift
+            windows.append((wrapped_lo, wrapped_hi))
+
+    kept = np.zeros(frame.shape[:2], dtype=np.uint8)
+    for low, high in windows:
+        low = np.clip(low, 0, 255).astype(np.uint8)
+        high = np.clip(high, 0, 255).astype(np.uint8)
+        kept |= cv2.inRange(frame, low, high)
+    return cv2.bitwise_not(kept) if s.threshold_kind == "Ignore colour range" else kept
+
+
+# The eyedropper averages this many pixels across, so one noisy pixel cannot
+# decide the colour. Odd, so the clicked pixel is the centre.
+SAMPLE_SIZE = 5
+
+
+def sample_target_colour(bgr: np.ndarray, x: int, y: int, s: Settings) -> tuple[int, int, int]:
+    """The Target colour under a point of the *raw* frame, as BGR.
+
+    Averages a small patch around (x, y), clipped at the frame's edges, after
+    the point-wise adjustments, so the Target colour is the one the Colour
+    range will compare against.
+    """
+    half = SAMPLE_SIZE // 2
+    h, w = bgr.shape[:2]
+    patch = bgr[max(0, y - half) : min(h, y + half + 1), max(0, x - half) : min(w, x + half + 1)]
+    patch = tone(np.ascontiguousarray(patch), s)
+    b, g, red = patch.reshape(-1, 3).mean(axis=0).round().astype(int)
+    return (int(b), int(g), int(red))
+
+
 # A region smaller than this is not analysable: SIFT and ORB build a scale
 # pyramid and cv2.resize refuses a zero dimension, so a stray 1-px drag would
 # take the worker down. Sized in pixels, and small enough never to get in the way.
@@ -150,17 +213,13 @@ def crop(bgr: np.ndarray, s: Settings) -> np.ndarray:
     return bgr[y : y + h, x : x + w].copy()
 
 
-def apply(bgr: np.ndarray, s: Settings) -> np.ndarray:
-    """The whole preprocessing chain. Always returns a 3-channel BGR-shaped array.
+def tone(bgr: np.ndarray, s: Settings) -> np.ndarray:
+    """Brightness/contrast, saturation and gamma: the point-wise head of the chain.
 
-    The crop is **first**, and that ordering is the feature, not an optimisation.
-    Cropping last would be cheaper to wire up — the full adjusted frame would
-    then be free to use as the display background — but it leaks the surround
-    into the numbers two ways: Otsu picks its level from the histogram it is
-    given, and the blurs read a kernel's worth of neighbours across the border.
-    Both would make the result depend on pixels outside the rectangle.
+    Point-wise is what lets the eyedropper run it on a small patch anywhere in
+    the raw frame and get exactly the colour the chain would see there.
     """
-    out = crop(bgr, s)
+    out = bgr
     if s.contrast != 1.0 or s.brightness:
         out = cv2.convertScaleAbs(out, alpha=s.contrast, beta=s.brightness)
     if s.saturation != 1.0:
@@ -173,7 +232,20 @@ def apply(bgr: np.ndarray, s: Settings) -> np.ndarray:
         )
     if s.gamma != 1.0:
         out = cv2.LUT(out, gamma_lut(s.gamma))
+    return out
 
+
+def apply(bgr: np.ndarray, s: Settings) -> np.ndarray:
+    """The whole preprocessing chain. Always returns a 3-channel BGR-shaped array.
+
+    The crop is **first**, and that ordering is the feature, not an optimisation.
+    Cropping last would be cheaper to wire up — the full adjusted frame would
+    then be free to use as the display background — but it leaks the surround
+    into the numbers two ways: Otsu picks its level from the histogram it is
+    given, and the blurs read a kernel's worth of neighbours across the border.
+    Both would make the result depend on pixels outside the rectangle.
+    """
+    out = tone(crop(bgr, s), s)
     out = to_color_space(out, s.color_space)
 
     k = odd_kernel(s.blur)
@@ -182,7 +254,9 @@ def apply(bgr: np.ndarray, s: Settings) -> np.ndarray:
     elif k > 1 and s.blur_kind == "Median":
         out = cv2.medianBlur(out, k)
 
-    if s.threshold_kind != "None":
+    if s.threshold_kind in COLOUR_RANGES:
+        out = to_bgr(colour_range(out, s))
+    elif s.threshold_kind != "None":
         out = to_bgr(threshold(to_gray(out), s))
     return out
 

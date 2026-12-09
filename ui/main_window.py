@@ -20,7 +20,14 @@ from dataclasses import asdict
 from pathlib import Path
 
 from PyQt6.QtCore import QSize, Qt, QUrl
-from PyQt6.QtGui import QAction, QDesktopServices, QImage, QKeySequence, QPixmap, QShortcut
+from PyQt6.QtGui import (
+    QAction,
+    QDesktopServices,
+    QImage,
+    QKeySequence,
+    QPixmap,
+    QShortcut,
+)
 from PyQt6.QtWidgets import (
     QComboBox,
     QHBoxLayout,
@@ -39,6 +46,7 @@ from PyQt6.QtWidgets import (
 from core.settings import VIEWS, Settings, load_cached, save_cached
 from core.source import FrameSource, SourceError
 from core.worker import DatasetThread, ReportThread, Worker
+from features.adjust import sample_target_colour
 
 from .controls import AdjustTab, GlobalTab, LocalTab, MotionTab, StructuresTab
 from .dialogs import (
@@ -133,6 +141,7 @@ class MainWindow(QMainWindow):
         # the tab has no business knowing about — so the window connects them.
         self.adjust = self.sections[0]
         self.adjust.draw.clicked.connect(self.arm_draw)
+        self.adjust.pick.clicked.connect(self.arm_pick)
         self.view.currentIndexChanged.connect(self.refresh_draw)
         self.on_source_changed()
 
@@ -163,6 +172,7 @@ class MainWindow(QMainWindow):
         """Image on top, view picker and transport bar underneath."""
         self.video = Viewer()
         self.video.selected.connect(self.on_region_drawn)
+        self.video.picked.connect(self.on_colour_picked)
         self.video.open_requested.connect(self.open_file)
 
         # `self.view` is the one control that does not belong to a tab — it
@@ -281,16 +291,23 @@ class MainWindow(QMainWindow):
         self.video.arm(True)
         self.statusBar().showMessage("drag a rectangle on the image")
 
+    def arm_pick(self) -> None:
+        self.video.arm_pick(True)
+        self.statusBar().showMessage("click a point on the image to pick its colour")
+
     def refresh_draw(self) -> None:
-        """Drawing is meaningless over the Histogram — that is a plot, not the frame."""
+        """Drawing and picking are meaningless over the Histogram — that is a plot,
+        not the frame."""
         on_frame = self.view.currentText() != "Histogram"
         has_frame = self.source is not None and self.source.size != (0, 0)
-        self.adjust.draw.setEnabled(on_frame and has_frame)
-        self.adjust.draw.setToolTip(
-            "" if on_frame else "switch off the Histogram view to draw on the frame"
-        )
+        for button, verb in ((self.adjust.draw, "draw on"), (self.adjust.pick, "pick from")):
+            button.setEnabled(on_frame and has_frame)
+            button.setToolTip(
+                "" if on_frame else f"switch off the Histogram view to {verb} the frame"
+            )
         if not on_frame:
             self.video.arm(False)
+            self.video.arm_pick(False)
 
     def on_region_drawn(self, x: int, y: int, w: int, h: int) -> None:
         """A drag finished. Fill the four boxes and switch the region on.
@@ -307,6 +324,16 @@ class MainWindow(QMainWindow):
         _muted(self.adjust.enabled, lambda: self.adjust.enabled.setChecked(True))
         self.push_settings()
         self.statusBar().showMessage(f"region {x}, {y}  {w}x{h}")
+
+    def on_colour_picked(self, x: int, y: int) -> None:
+        """The eyedropper clicked. Sample the raw frame on screen, not the painted
+        canvas — that may be false colour, a mask or an edge map."""
+        raw = self.worker.raw if self.worker else None
+        if raw is None:
+            return
+        b, g, r = sample_target_colour(raw, x, y, self.settings)
+        self.adjust.set_target((b, g, r))
+        self.statusBar().showMessage(f"Target colour #{r:02x}{g:02x}{b:02x} picked at {x}, {y}")
 
     # --- settings -----------------------------------------------------------
 

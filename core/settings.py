@@ -48,6 +48,15 @@ class Settings:
     threshold_kind: str = "None"  # None | Binary | Binary inverted | Otsu | Adaptive …
     threshold: int = 127
     adaptive_block: int = 11  # neighbourhood for the two adaptive modes; odd, >= 3
+    # Colour range: the Target colour is stored as BGR so it stays the same colour
+    # whatever Colour space is selected; the tolerances are ± per channel of that
+    # space (see docs/adr/0001-colour-range-is-a-threshold.md).
+    target_b: int = 0
+    target_g: int = 0
+    target_r: int = 255
+    colour_tol_1: int = 15
+    colour_tol_2: int = 60
+    colour_tol_3: int = 60
 
     # --- Image Adjustment: region of interest ---
     # Everything downstream sees only this rectangle. `0` for width or height

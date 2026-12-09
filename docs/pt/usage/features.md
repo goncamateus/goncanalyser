@@ -117,7 +117,7 @@ gaussiana é mais barata e é o padrão certo para ruído de sensor aproximadame
 
 | Nome | Campo | Tipo | Faixa | Padrão | Descrição |
 |---|---|---|---|---|---|
-| Kind | `threshold_kind` | escolha | `None`, `Binary`, `Binary inverted`, `Otsu`, `Adaptive mean`, `Adaptive Gaussian` | `None` | Qual regra |
+| Kind | `threshold_kind` | escolha | `None`, `Binary`, `Binary inverted`, `Otsu`, `Adaptive mean`, `Adaptive Gaussian`, `Colour range`, `Ignore colour range` | `None` | Qual regra. Os dois tipos de cor são configurados no grupo **Colour range** abaixo |
 | Level | `threshold` | int | 0 … 255 | `127` | Ponto de corte. **Ignorado** pelo Otsu e pelos dois modos adaptativos |
 | Adaptive neighbourhood | `adaptive_block` | int | 3 … 51 | `11` | Só os dois modos adaptativos. Ímpar, limitado a ≥ 3 |
 
@@ -151,6 +151,55 @@ transformam ruído em estrutura; blocos grandes se aproximam de um limiar global
 compensar o gradiente pelo qual você ligou o modo adaptativo.
 
 ![Os cinco modos de limiar](../assets/images/adjust_threshold_kind.jpg)
+
+### Colour range — faixa de cor
+
+Dois tipos de limiar que cortam por **cor** em vez de nível de cinza. `Colour range` mantém os
+pixels próximos de uma **Target colour** (cor-alvo); `Ignore colour range` mantém todos os pixels
+*exceto* esses, para quando a cor escolhida é a que você não quer, como um fundo verde.
+
+| Nome | Campo | Tipo | Faixa | Padrão | Descrição |
+|---|---|---|---|---|---|
+| Target colour | `target_b`, `target_g`, `target_r` | int ×3 | 0 … 255 | vermelho puro | A cor a manter (ou ignorar), guardada como BGR |
+| Tolerância 1 | `colour_tol_1` | int | 0 … 255 | `15` | ± no primeiro canal do espaço de cor atual (Hue em HSV/HLS, Blue em BGR, Lightness em LAB, Intensity em Grayscale) |
+| Tolerância 2 | `colour_tol_2` | int | 0 … 255 | `60` | ± no segundo canal. Sem efeito em Grayscale |
+| Tolerância 3 | `colour_tol_3` | int | 0 … 255 | `60` | ± no terceiro canal. Sem efeito em Grayscale |
+
+**Definindo a Target colour.** O botão com a amostra de cor abre um seletor de cor (roda,
+campos HSV/RGB, hex). **Pick from image** arma um conta-gotas: o próximo clique no visualizador
+pega a cor média de um bloco 5×5 do **quadro decodificado** sob o cursor, depois de brilho,
+contraste, saturação e gama, para que a cor escolhida seja a mesma com que a máscara compara.
+Funciona em qualquer visualização, inclusive em falsa cor ou numa máscara, e também fora de uma
+região. Escolher uma cor, por qualquer dos dois caminhos, muda o limiar para `Colour range`, a
+menos que ele já esteja num dos dois tipos de cor.
+
+!!! note "Comparado no espaço de cor atual"
+
+    A Target colour é guardada como uma cor real, então trocar HSV → LAB mantém o mesmo
+    vermelho. As tolerâncias são lidas no espaço de cor selecionado, e os knobs trocam de rótulo
+    para acompanhar. Em HSV e HLS o matiz **dá a volta**: um alvo vermelho perto de H = 0 também
+    mantém os vermelhos perto de H = 179. Uma tolerância de matiz de 90 ou mais mantém todos os
+    matizes.
+
+    A suavização roda antes do limiar e faz média do matiz como um número comum. Onde vermelhos
+    dos dois lados da costura 0/179 se encontram, o blur pode gerar matizes intermediários nas
+    bordas. Aumente a tolerância de matiz, ou desligue o blur, se uma máscara vermelha sair
+    serrilhada.
+
+#### Análise de efeito
+
+**Tolerância.** Tolerâncias pequenas mantêm só o núcleo da cor; à medida que crescem a máscara
+alcança tons vizinhos, e quando a tolerância de matiz cobre o eixo inteiro só saturação e valor
+ainda decidem. HSV costuma ser o espaço para começar: o matiz fica estável sob mudanças de
+iluminação que movem os três canais BGR de uma vez.
+
+![Colour range em HSV, de ±10 a ±100 em todos os canais](../assets/images/adjust_colour_range_tolerance.jpg)
+
+**Colour range vs Ignore colour range.** Mesma Target colour, mesmas tolerâncias, máscaras
+complementares. Como todo limiar, o resultado é o que o localizador de contornos e o detector de
+blobs medem.
+
+![Source, Colour range e Ignore colour range com a mesma Target colour](../assets/images/adjust_colour_range_kind.jpg)
 
 ### Selection — região de interesse
 

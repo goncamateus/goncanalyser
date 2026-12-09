@@ -34,6 +34,7 @@ sys.path.insert(0, str(ROOT))
 
 from core.pipeline import analyse, composite, process  # noqa: E402
 from core.settings import Settings  # noqa: E402
+from features.adjust import sample_target_colour  # noqa: E402
 from features.motion import MotionState  # noqa: E402
 
 OUT = ROOT / "docs" / "assets" / "images"
@@ -231,6 +232,24 @@ def strips() -> None:
         ("Adaptive mean, block 11", shown(f, view="Threshold", threshold_kind="Adaptive mean")),
         ("Adaptive Gaussian, block 31",
          shown(f, view="Threshold", threshold_kind="Adaptive Gaussian", adaptive_block=31)),
+    ])
+    # The Target colour is picked the way a user would: the eyedropper on the
+    # hottest point of the plume, so the figures follow whatever palette the
+    # recording uses instead of a hand-typed colour that may not be in it.
+    y, x = np.unravel_index(cv2.cvtColor(f, cv2.COLOR_BGR2GRAY).argmax(), f.shape[:2])
+    b, g, r = sample_target_colour(f, int(x), int(y), Settings())
+    target = dict(target_b=b, target_g=g, target_r=r, color_space="HSV")
+    strip("adjust_colour_range_tolerance", [
+        (f"HSV, ±{t} on every channel",
+         shown(f, view="Threshold", threshold_kind="Colour range",
+               colour_tol_1=t, colour_tol_2=t, colour_tol_3=t, **target))
+        for t in (10, 25, 45, 70, 100)
+    ])
+    strip("adjust_colour_range_kind", [
+        (f"Source, target #{r:02x}{g:02x}{b:02x}", shown(f)),
+        ("Colour range", shown(f, view="Threshold", threshold_kind="Colour range", **target)),
+        ("Ignore colour range",
+         shown(f, view="Threshold", threshold_kind="Ignore colour range", **target)),
     ])
     h, w = f.shape[:2]
     region = dict(roi_on=True, roi_x=w // 4, roi_y=h // 4, roi_w=w // 2, roi_h=h // 2)
