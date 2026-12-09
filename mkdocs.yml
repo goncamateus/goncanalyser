@@ -16,6 +16,8 @@ docs_dir: docs
 # a build tool, not a page — without this MkDocs copies it into the published site.
 exclude_docs: |
   make_assets.py
+  agents/
+  adr/
 
 theme:
   name: material
