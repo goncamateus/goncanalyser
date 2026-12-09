@@ -129,21 +129,25 @@ def colour_range(frame: np.ndarray, s: Settings) -> np.ndarray:
         tol[1:] = tol[0]
     lo, hi = target - tol, target + tol
 
-    # Each window is one (lo, hi) pair for inRange. A hue window that runs off
-    # either end of the circle is split in two at the seam.
+    # Each window is one (lo, hi) pair for inRange. On a hue axis a window that
+    # spans the whole circle keeps every hue, and one that runs off either end
+    # is split in two at the seam.
     windows = [(lo, hi)]
-    wraps = s.color_space in HUE_SPACES and 2 * tol[0] + 1 < HUE_PERIOD
-    if wraps and (lo[0] < 0 or hi[0] >= HUE_PERIOD):
-        shift = HUE_PERIOD if lo[0] < 0 else -HUE_PERIOD
-        lo2, hi2 = lo.copy(), hi.copy()
-        lo2[0], hi2[0] = lo[0] + shift, hi[0] + shift
-        windows.append((lo2, hi2))
+    if s.color_space in HUE_SPACES:
+        if 2 * tol[0] + 1 >= HUE_PERIOD:
+            lo[0], hi[0] = 0, HUE_PERIOD - 1
+        elif lo[0] < 0 or hi[0] >= HUE_PERIOD:
+            shift = HUE_PERIOD if lo[0] < 0 else -HUE_PERIOD
+            wrapped_lo, wrapped_hi = lo.copy(), hi.copy()
+            wrapped_lo[0] += shift
+            wrapped_hi[0] += shift
+            windows.append((wrapped_lo, wrapped_hi))
 
     kept = np.zeros(frame.shape[:2], dtype=np.uint8)
-    for a, b in windows:
-        a = np.clip(a, 0, 255).astype(np.uint8)
-        b = np.clip(b, 0, 255).astype(np.uint8)
-        kept |= cv2.inRange(frame, a, b)
+    for low, high in windows:
+        low = np.clip(low, 0, 255).astype(np.uint8)
+        high = np.clip(high, 0, 255).astype(np.uint8)
+        kept |= cv2.inRange(frame, low, high)
     return cv2.bitwise_not(kept) if s.threshold_kind == "Ignore colour range" else kept
 
 
@@ -156,12 +160,12 @@ def sample_target_colour(bgr: np.ndarray, x: int, y: int, s: Settings) -> tuple[
     """The Target colour under a point of the *raw* frame, as BGR.
 
     Averages a small patch around (x, y), clipped at the frame's edges, after
-    the point-wise adjustments, so the picked colour is the one the Colour
+    the point-wise adjustments, so the Target colour is the one the Colour
     range will compare against.
     """
-    r = SAMPLE_SIZE // 2
+    half = SAMPLE_SIZE // 2
     h, w = bgr.shape[:2]
-    patch = bgr[max(0, y - r) : min(h, y + r + 1), max(0, x - r) : min(w, x + r + 1)]
+    patch = bgr[max(0, y - half) : min(h, y + half + 1), max(0, x - half) : min(w, x + half + 1)]
     patch = tone(np.ascontiguousarray(patch), s)
     b, g, red = patch.reshape(-1, 3).mean(axis=0).round().astype(int)
     return (int(b), int(g), int(red))

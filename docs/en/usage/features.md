@@ -183,6 +183,10 @@ already one of the two colour kinds.
     to match. In HSV and HLS the hue **wraps around**: a red target near H = 0 also keeps the
     reds near H = 179. A hue tolerance of 90 or more keeps every hue.
 
+    Smoothing runs before the threshold and averages hue as a plain number, so where reds
+    from both sides of the 0/179 seam meet, the blur can produce mid-range hues at their
+    edges. Raise the hue tolerance, or leave the blur off, if a red mask comes out ragged.
+
 #### Effect analysis
 
 **Tolerance.** Small tolerances keep only the core of the colour; as they grow the mask

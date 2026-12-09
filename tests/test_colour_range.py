@@ -19,6 +19,7 @@ def frame_of(*pixels):
 def mask(frame, **settings):
     """The chain's output as one 0/255 value per pixel."""
     out = apply(frame, replace(Settings(), **settings))
+    assert out.shape == frame.shape
     assert set(np.unique(out)) <= {0, 255}
     assert (out[..., 0] == out[..., 1]).all() and (out[..., 1] == out[..., 2]).all()
     return out[0, :, 0].tolist()
@@ -116,3 +117,18 @@ def test_colour_range_masks_only_the_region_of_interest():
     ))
     assert out.shape == (20, 20, 3)
     assert (out[:, :10] == 255).all() and (out[:, 10:] == 0).all()
+
+
+@pytest.mark.parametrize("space", ["HSV", "HLS"])
+@pytest.mark.parametrize("tolerance", [89, 90, 120, 255])
+def test_a_wider_hue_tolerance_never_drops_a_hue_a_narrower_one_kept(space, tolerance):
+    # Red target (H=0): crimson (H=173) and magenta (H=149) are both within 89,
+    # so every wider tolerance must keep them too. Cyan (H=90) is the hue
+    # furthest from red, so it joins exactly at 90, when every hue is kept.
+    assert mask(
+        frame_of(CRIMSON, MAGENTA, (255, 255, 0)),
+        threshold_kind="Colour range",
+        color_space=space,
+        target_b=0, target_g=0, target_r=255,
+        colour_tol_1=tolerance, colour_tol_2=255, colour_tol_3=255,
+    ) == [255, 255, 255 if tolerance >= 90 else 0]

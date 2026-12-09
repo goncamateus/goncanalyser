@@ -181,6 +181,11 @@ menos que ele já esteja num dos dois tipos de cor.
     mantém os vermelhos perto de H = 179. Uma tolerância de matiz de 90 ou mais mantém todos os
     matizes.
 
+    A suavização roda antes do limiar e faz média do matiz como um número comum. Onde vermelhos
+    dos dois lados da costura 0/179 se encontram, o blur pode gerar matizes intermediários nas
+    bordas. Aumente a tolerância de matiz, ou desligue o blur, se uma máscara vermelha sair
+    serrilhada.
+
 #### Análise de efeito
 
 **Tolerância.** Tolerâncias pequenas mantêm só o núcleo da cor; à medida que crescem a máscara
