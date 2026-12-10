@@ -1,6 +1,6 @@
 # Controles de imagem e vídeo
 
-Reprodução, avanço quadro a quadro, escala do visualizador, seleção de região, processamento em
+Reprodução, avanço quadro a quadro, escala do visualizador e Zoom, seleção de região, processamento em
 lote de imagens e a referência completa de teclado e mouse.
 
 ## A barra de transporte
@@ -57,28 +57,41 @@ Abra uma imagem e ◀, Play, ▶ e a barra se desabilitam sozinhos. Não há o q
 reproduzir, e deixá-los ativos seria manter quatro controles que não fazem nada. O seletor `View`
 e todas as abas continuam funcionando normalmente.
 
-## Escala do visualizador — e o que não existe aqui
+## Escala do visualizador e Zoom
 
-O quadro é escalado para caber no visualizador com `KeepAspectRatio` e uma transformação suave, e
-centralizado, então um dos eixos carrega uma faixa vazia. O visualizador tem tamanho mínimo de
-640×360 e ocupa todo o espaço que a janela dá.
+O quadro abre escalado para caber no visualizador, com `KeepAspectRatio`, centralizado, então um
+dos eixos carrega uma faixa vazia. O visualizador tem tamanho mínimo de 640×360 e ocupa todo o
+espaço que a janela dá.
 
-!!! warning "Não existe zoom nem pan"
+A partir daí dá para ampliar e inspecionar detalhes até o pixel:
 
-    Esta é uma declaração deliberada de escopo, não uma omissão desta página. O visualizador
-    encaixa o quadro na janela e é só isso que ele faz — não há controle de zoom, nem tratamento
-    de roda do mouse, nem arrastar para deslocar, nem modo 1:1 de pixel.
+| Faça | Para |
+|---|---|
+| Role a roda do mouse sobre a imagem | Ampliar ou reduzir em torno do cursor. O pixel sob ele fica parado |
+| Arraste com o botão esquerdo a imagem ampliada | Deslocar (pan). Para nas bordas do quadro |
+| ++ctrl+equal++ / ++ctrl+minus++ | Ampliar ou reduzir em torno do centro do visualizador |
+| ++ctrl+0++ | Voltar ao encaixe |
+| ++ctrl+1++ | 1:1: um pixel do quadro por pixel da tela |
 
-    Duas coisas cumprem o papel para o qual as pessoas normalmente querem zoom:
+A barra de status mostra o nível, em pixels de tela por pixel do quadro: `zoom 100%` é 1:1. O
+zoom não reduz além do encaixe nem amplia além de 3200%. De 1:1 para cima, os pixels são
+desenhados como blocos nítidos em vez de suavizados, já que inspecioná-los é o motivo de chegar
+tão perto.
 
-    - **Redimensione a janela** (ou maximize). O quadro é reescalado a cada redimensionamento,
-      então uma janela maior é uma imagem maior, com toda a suavização.
-    - **Desenhe uma região.** Ela não amplia, mas restringe a análise à parte que interessa — que
-      é justamente o que você ia ampliar para conferir — e ainda deixa os recursos caros uma
-      ordem de grandeza mais rápidos enquanto isso.
+!!! note "O Zoom muda o que você vê, nunca o que é medido"
 
-    Se você precisa inspecionar pixels individuais, exporte as sobreposições e abra em um
-    visualizador de imagens.
+    O worker nem fica sabendo do Zoom: o mesmo quadro dá os mesmos números, sobreposições e
+    exportações em qualquer nível. Para limitar o que é *analisado*, desenhe uma
+    [região](#regiao-de-interesse) — esse é o outro retângulo, e os dois são independentes.
+
+O Zoom fica onde você deixou enquanto o vídeo toca, avança ou é percorrido, e quando você troca
+a `View` — então dá para alternar entre visões e comparar o mesmo ponto. Redimensionar a janela
+mantém o centro e o nível. Ele volta ao encaixe quando você abre uma nova fonte, e fica desligado
+na visão Histogram, que é um gráfico e não o quadro.
+
+**Draw** e o conta-gotas funcionam com zoom e, armados, têm prioridade sobre o pan. Uma região
+arrastada para fora do visualizador para na borda do que está *visível*, não do quadro inteiro —
+a imagem não rola junto com o arraste.
 
 ## Região de interesse
 
@@ -197,6 +210,15 @@ Fechar o aplicativo cancela um trabalho em andamento em vez de esperar por ele.
 | ++period++ | Avançar um quadro |
 | ++comma++ | Voltar um quadro |
 
+### Zoom
+
+| Teclas | Ação |
+|---|---|
+| ++ctrl+equal++ | Ampliar |
+| ++ctrl+minus++ | Reduzir |
+| ++ctrl+0++ | Encaixar o quadro no visualizador |
+| ++ctrl+1++ | 1:1 |
+
 ### Arquivo
 
 | Teclas | Ação |
@@ -232,6 +254,8 @@ Isso faz dele o jeito mais rápido de responder "isto é de fato melhor que o pa
 | Ação | Onde | Resultado |
 |---|---|---|
 | Arrastar com o botão esquerdo | Sobre a imagem, **depois** de pressionar Draw | Seleciona uma região. Desarma em seguida |
+| Arrastar com o botão esquerdo | Sobre a imagem ampliada, nada armado | Desloca (pan) |
+| Rolagem | Sobre a imagem | Zoom em torno do cursor |
 | Clique esquerdo | A pizza de progresso na barra de status | Reabre a janela escondida de um trabalho de dataset |
 | Rolagem | Uma aba de controles | Rola apenas aquela aba — cada uma tem sua própria área de rolagem |
 | Clique esquerdo | Uma entrada de análise na barra de menus | Levanta aquela aba. Nunca abre uma segunda janela |
