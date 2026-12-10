@@ -89,8 +89,8 @@ you tune by hand. With a region selected, only the region's pixels shape the cur
 #### Effect analysis
 
 **Global** maps the cumulative histogram onto the full range: the narrow band a hazy or
-low-contrast frame lives in is stretched to 0–255, so pasture and bare soil stop being the
-same grey. **Adaptive** (CLAHE) does this per tile, with the clip limit capping how much any
+low-contrast frame lives in is spread over 0–255, so pasture and bare soil stop being the
+same grey. **Adaptive** does this per tile, with the clip limit capping how much any
 tile is boosted, which brings out texture without blowing out the bright areas (white cattle,
 sky) that Global pushes to 255.
 

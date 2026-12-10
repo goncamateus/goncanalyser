@@ -165,24 +165,24 @@ def sample_target_colour(bgr: np.ndarray, x: int, y: int, s: Settings) -> tuple[
 
     Averages a small patch around (x, y), clipped at the frame's edges, after
     the tone adjustments and the equalisation, so the Target colour is the one
-    the Colour range will compare against.
+    the Colour range will compare against. One click, so running them over the
+    whole frame costs nothing worth saving.
     """
+    # Equalisation is not point-wise: the colour at a point depends on the whole
+    # histogram, so the frame is processed whole and the patch cut from it. A
+    # click inside the region uses the region alone, as the chain does.
+    rect = roi_rect(bgr.shape, s)
+    if rect is not None:
+        rx, ry, rw, rh = rect
+        if 0 <= x - rx < rw and 0 <= y - ry < rh:
+            bgr, x, y = crop(bgr, s), x - rx, y - ry
+    # ponytail: a click outside the region gets the full frame's curve, which the
+    # chain never applies there. Ceiling: that colour may not match a later mask.
+    # Upgrade: map it through the region's curve (Global only; CLAHE has none).
+    seen = equalise(tone(bgr, s), s)
     half = SAMPLE_SIZE // 2
-    if s.equalisation != "None":
-        # Equalisation is not point-wise: the colour at a point depends on the
-        # whole histogram, so the patch is cut from the equalised frame instead.
-        # Inside the region that is the region's curve, as the chain sees it.
-        # ponytail: outside the region the full frame's curve stands in; the
-        # chain never equalises those pixels, so there is no "right" answer.
-        rect = roi_rect(bgr.shape, s)
-        if rect is not None and rect[0] <= x < rect[0] + rect[2] and rect[1] <= y < rect[1] + rect[3]:
-            rx, ry, rw, rh = rect
-            bgr, x, y = bgr[ry : ry + rh, rx : rx + rw], x - rx, y - ry
-        bgr = equalise(tone(np.ascontiguousarray(bgr), s), s)
-    h, w = bgr.shape[:2]
-    patch = bgr[max(0, y - half) : min(h, y + half + 1), max(0, x - half) : min(w, x + half + 1)]
-    if s.equalisation == "None":
-        patch = tone(np.ascontiguousarray(patch), s)
+    h, w = seen.shape[:2]
+    patch = seen[max(0, y - half) : min(h, y + half + 1), max(0, x - half) : min(w, x + half + 1)]
     b, g, red = patch.reshape(-1, 3).mean(axis=0).round().astype(int)
     return (int(b), int(g), int(red))
 

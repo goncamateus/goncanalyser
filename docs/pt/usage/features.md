@@ -88,8 +88,8 @@ fixa ajustada à mão. Com uma região selecionada, só os pixels da região mol
 #### Análise de efeito
 
 **Global** mapeia o histograma acumulado sobre a faixa inteira: a banda estreita em que vive um
-quadro enevoado ou de baixo contraste é esticada para 0–255, e pasto e solo exposto deixam de
-ser o mesmo cinza. **Adaptive** (CLAHE) faz isso por bloco, com o clip limit limitando o quanto
+quadro enevoado ou de baixo contraste é espalhada por 0–255, e pasto e solo exposto deixam de
+ser o mesmo cinza. **Adaptive** faz isso por bloco, com o clip limit limitando o quanto
 cada bloco é reforçado, o que realça textura sem estourar as áreas claras (gado branco, céu) que
 o Global empurra para 255.
 

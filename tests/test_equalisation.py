@@ -4,9 +4,11 @@ from dataclasses import replace
 
 import cv2
 import numpy as np
+import pytest
 
+from core.pipeline import analyse
 from core.settings import Settings
-from features.adjust import apply
+from features.adjust import EQUALISATION_CHANNELS, apply, sample_target_colour
 
 
 def low_contrast_frame():
@@ -98,9 +100,16 @@ def test_equalisation_off_is_an_exact_passthrough():
     assert (apply(frame, replace(Settings(), clip_limit=9.0, tile_grid=2)) == frame).all()
 
 
-def test_with_a_region_only_the_region_s_pixels_shape_the_equalisation():
-    from core.pipeline import analyse
+@pytest.mark.parametrize("kind", ["Global", "Adaptive"])
+@pytest.mark.parametrize("channels", EQUALISATION_CHANNELS)
+def test_every_kind_and_channel_combination_keeps_the_frame_s_shape_and_changes_it(kind, channels):
+    frame = low_contrast_frame()
+    out = apply(frame, replace(Settings(), equalisation=kind, equalisation_channels=channels))
+    assert out.shape == frame.shape and out.dtype == np.uint8
+    assert not (out == frame).all()
 
+
+def test_with_a_region_only_the_region_s_pixels_shape_the_equalisation():
     rng = np.random.default_rng(1)
     frame = rng.integers(60, 120, (80, 100, 3), dtype=np.uint8)
     x, y, w, h = 20, 10, 50, 40
@@ -118,8 +127,6 @@ def test_with_a_region_only_the_region_s_pixels_shape_the_equalisation():
 
 
 def test_the_eyedropper_picks_the_colour_as_equalisation_leaves_it():
-    from features.adjust import sample_target_colour
-
     colours = [(60, 110, 170), (80, 150, 70)]
     frame = scene(*colours)
     s = replace(Settings(), equalisation="Adaptive", equalisation_channels="Per channel")
@@ -129,10 +136,10 @@ def test_the_eyedropper_picks_the_colour_as_equalisation_leaves_it():
 
 
 def test_inside_a_region_the_eyedropper_uses_the_region_s_equalisation():
-    from features.adjust import sample_target_colour
-
     frame = scene((60, 110, 170))
     frame[30:, :] = 255  # bright surround below the region: changes a full-frame curve
-    s = replace(Settings(), equalisation="Global", roi_on=True, roi_w=64, roi_h=30)
-    expected = apply(frame, s)[3, 3]  # region starts at (0, 0), patch is flat
-    assert sample_target_colour(frame, 3, 3, s) == tuple(int(v) for v in expected)
+    frame[:2, :] = 0  # and a dark strip above it
+    # The region starts off the origin, so the click must be shifted into it.
+    s = replace(Settings(), equalisation="Global", roi_on=True, roi_x=2, roi_y=2, roi_w=60, roi_h=28)
+    expected = apply(frame, s)[3, 3]  # region (3, 3) is frame (5, 5), inside the flat patch
+    assert sample_target_colour(frame, 5, 5, s) == tuple(int(v) for v in expected)
