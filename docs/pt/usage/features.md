@@ -73,6 +73,35 @@ faixa — então é o mais seguro dos dois quando o detalhe importa.
 
 ![Gama de 0,1 a 3,0](../assets/images/adjust_gamma.jpg)
 
+### Equalização de histograma
+
+| Nome | Campo | Tipo | Valores | Padrão | Nota |
+|---|---|---|---|---|---|
+| Equalisation | `equalisation` | escolha | `None`, `Global`, `Adaptive` | `None` | Roda depois do Gamma, antes do Colour space |
+| Channels | `equalisation_channels` | escolha | `Luminance`, `Per channel` | `Luminance` | Sobre o que a equalização atua |
+| Clip limit | `clip_limit` | float | 1,0 … 10,0 | `2.0` | Só Adaptive. Quanto o contraste pode ser reforçado |
+| Tile grid | `tile_grid` | int | 2 … 16 | `8` | Só Adaptive. Blocos por lado |
+
+Deixa o próprio histograma do quadro decidir como espalhar as intensidades, em vez de uma curva
+fixa ajustada à mão. Com uma região selecionada, só os pixels da região moldam a curva.
+
+#### Análise de efeito
+
+**Global** mapeia o histograma acumulado sobre a faixa inteira: a banda estreita em que vive um
+quadro enevoado ou de baixo contraste é espalhada por 0–255, e pasto e solo exposto deixam de
+ser o mesmo cinza. **Adaptive** faz isso por bloco, com o clip limit limitando o quanto
+cada bloco é reforçado, o que realça textura sem estourar as áreas claras (gado branco, céu) que
+o Global empurra para 255.
+
+**Luminance** equaliza só o Y do YCrCb, então as cores mantêm o matiz e um Colour range
+escolhido antes de equalizar ainda acha sua cor. O Y é o mesmo luma que o `Grayscale` calcula,
+então com o Colour space em `Grayscale` o resultado é a equalização de livro do quadro cinza.
+**Per channel** equaliza B, G e R separadamente; sob qualquer dominante de cor cada canal ganha
+sua própria curva e as cores mudam (solo bege num campo verde fica rosa). Troque a view para
+*Histogram* para ver o histograma achatado.
+
+![Equalização: None, Global e Adaptive (clip 2 e 8) em Luminance, Global por canal](../assets/images/adjust_equalisation.jpg)
+
 ### Espaço de cor
 
 | Nome | Campo | Tipo | Valores | Padrão |

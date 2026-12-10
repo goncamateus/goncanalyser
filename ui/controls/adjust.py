@@ -3,7 +3,14 @@
 from PyQt6.QtGui import QColor
 from PyQt6.QtWidgets import QColorDialog
 
-from features.adjust import BLURS, COLOR_SPACES, COLOUR_RANGES, THRESHOLDS
+from features.adjust import (
+    BLURS,
+    COLOR_SPACES,
+    COLOUR_RANGES,
+    EQUALISATION_CHANNELS,
+    EQUALISATIONS,
+    THRESHOLDS,
+)
 
 from .base import Section
 
@@ -29,6 +36,27 @@ class AdjustTab(Section):
         self.knob("Contrast", 0.1, 3.0, 1.0, 100, "multiplicative gain", field="contrast")
         self.knob("Saturation", 0.0, 3.0, 1.0, 100, "0 = grey, 1 = untouched", field="saturation")
         self.knob("Gamma", 0.1, 3.0, 1.0, 100, "<1 darkens, >1 lifts shadows", field="gamma")
+
+        self.group("Histogram equalisation")
+        self.equalisation = self.combo(EQUALISATIONS, field="equalisation")
+        self.equalisation.setToolTip("Equalisation: one histogram, or one per tile")
+        self.combo(EQUALISATION_CHANNELS, field="equalisation_channels").setToolTip(
+            "Channels: brightness only, or B, G and R each on its own"
+        )
+        self.adaptive_equalisation_knobs = (
+            self.knob("Clip limit", 1.0, 10.0, 2.0, 10, "how far contrast may be boosted",
+                      field="clip_limit"),
+            self.knob("Tile grid", 2, 16, 8, tip="tiles per side", field="tile_grid", cast=int),
+        )
+        self.note(
+            "Spreads the frame's intensities over the full range. <b>Global</b> uses one "
+            "histogram; <b>Adaptive</b> equalises each tile, so bright areas do "
+            "not blow out. <b>Luminance</b> keeps colours; <b>Per channel</b> equalises "
+            "B, G and R on their own and shifts them. Switch the view to "
+            "<i>Histogram</i> to see the result."
+        )
+        self.equalisation.currentTextChanged.connect(self.enable_adaptive_equalisation)
+        self.enable_adaptive_equalisation(self.equalisation.currentText())
 
         self.group("Colour space")
         self.space = self.combo(COLOR_SPACES.keys(), field="color_space")
@@ -100,6 +128,11 @@ class AdjustTab(Section):
         )
 
         self.stretch()
+
+    def enable_adaptive_equalisation(self, kind: str) -> None:
+        """Clip limit and tile grid mean nothing outside Adaptive, so say so."""
+        for knob in self.adaptive_equalisation_knobs:
+            knob.setEnabled(kind == "Adaptive")
 
     # --- Colour range -------------------------------------------------------
 

@@ -210,6 +210,13 @@ def strips() -> None:
     strip("adjust_saturation", [
         (f"saturation = {v}", shown(f, saturation=v)) for v in (0.0, 0.5, 1.0, 2.0, 3.0)
     ])
+    strip("adjust_equalisation", [
+        ("None", shown(f)),
+        ("Global, Luminance", shown(f, equalisation="Global")),
+        ("Adaptive, Luminance", shown(f, equalisation="Adaptive")),
+        ("Adaptive, clip 8", shown(f, equalisation="Adaptive", clip_limit=8.0)),
+        ("Global, Per channel", shown(f, equalisation="Global", equalisation_channels="Per channel")),
+    ])
     strip("adjust_colorspace", [
         (space, shown(f, color_space=space))
         for space in ("BGR", "Grayscale", "HSV", "LAB", "HLS")
