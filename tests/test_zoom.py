@@ -170,3 +170,15 @@ def test_a_drawn_region_covers_exactly_the_pixels_between_its_ends(viewer, start
     viewer.arm(True)
     drag(viewer, start, end)
     assert got == [(200, 100, 50, 25)]
+
+
+def test_growing_the_window_past_the_zoomed_level_goes_back_to_fit(viewer):
+    viewer.zoom_centre(1.1)  # 2.2 screen px per frame px, just above fit
+    viewer.resize(1600, 800)  # fit is now 4: the old level would be smaller than fit
+    assert viewer.visible == QRectF(0, 0, 400, 200)
+
+
+def test_resizing_a_zoomed_window_keeps_its_centre_and_level(viewer):
+    viewer.zoom_centre(4)  # 8 px per frame px, visible (150, 75) 100x50
+    viewer.resize(400, 200)
+    assert viewer.visible == QRectF(175, 87.5, 50, 25)

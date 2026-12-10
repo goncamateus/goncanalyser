@@ -128,6 +128,7 @@ class MainWindow(QMainWindow):
         self.pie = PieProgress()
         self.pie.clicked.connect(self.show_job)
         self.job_status = QLabel()
+        self.statusBar().addPermanentWidget(self.zoom_status)
         self.statusBar().addPermanentWidget(self.job_status)
         self.statusBar().addPermanentWidget(self.pie)
         self.statusBar().showMessage("starting…")
@@ -180,8 +181,11 @@ class MainWindow(QMainWindow):
         self.video.selected.connect(self.on_region_drawn)
         self.video.picked.connect(self.on_colour_picked)
         self.video.open_requested.connect(self.open_file)
+        # A permanent label, like the jobs': the worker's per-frame showMessage
+        # would wipe the level before it could be read.
+        self.zoom_status = QLabel()
         self.video.zoomed.connect(
-            lambda scale: self.statusBar().showMessage(f"zoom {scale * 100:.0f}%")
+            lambda scale: self.zoom_status.setText(f"zoom {scale * 100:.0f}%")
         )
 
         # `self.view` is the one control that does not belong to a tab — it

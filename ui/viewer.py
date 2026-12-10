@@ -4,7 +4,7 @@ Three jobs beyond painting a pixmap:
 
 * **Map a widget click to an image pixel.** At fit the frame is scaled with
   `KeepAspectRatio` and centred, so one axis carries a letterbox offset; zoomed,
-  only the visible part is drawn. Getting this wrong puts the selection somewhere
+  only the visible part is drawn. Getting this wrong puts the Region somewhere
   other than where it was drawn, which is the kind of bug that looks like an
   off-by-a-bit rather than an error — hence `_demo` below and tests/test_zoom.py.
 * **Zoom and pan**, view-only: the worker never hears of it.
@@ -78,7 +78,8 @@ class Viewer(QLabel):
         fit = self._fit_scale()
         if fit <= 0:
             return 0.0, QRectF()
-        s = fit if self._scale is None else self._scale
+        # max(): a level kept through a resize may have fallen below the new fit.
+        s = fit if self._scale is None else max(self._scale, fit)
 
         def axis(size: float, extent: int, centre: float) -> tuple[float, float]:
             span = size / s
@@ -126,14 +127,17 @@ class Viewer(QLabel):
         )
         # Snap: a wheel run in and back out lands a float hair above fit.
         self._scale = None if new <= fit * (1 + 1e-9) else new
-        self._changed()
+        self._zoom_changed()
+
+    def _zoomed_in(self) -> bool:
+        return self._scale is not None and self._scale > self._fit_scale() > 0
 
     def zoom_centre(self, factor: float) -> None:
         self.zoom_at(QPointF(self.width() / 2, self.height() / 2), factor)
 
     def fit(self) -> None:
         self._scale = None
-        self._changed()
+        self._zoom_changed()
 
     def one_to_one(self) -> None:
         s, _ = self._geometry()
@@ -146,7 +150,7 @@ class Viewer(QLabel):
         self._image = image
         self._render()
 
-    def _changed(self) -> None:
+    def _zoom_changed(self) -> None:
         self._render()
         self.zoomed.emit(self._geometry()[0])
 
@@ -155,16 +159,19 @@ class Viewer(QLabel):
         if image is None:
             return
         s, view = self._geometry()
-        if self._scale is None or s <= 0:  # fit, or the Histogram plot
+        # Nearest-neighbour from 1:1 up, fit included, so frame pixels show as
+        # crisp blocks — inspecting them is the point.
+        if not self._zoomed_in():  # fit, or the Histogram plot
             return self.setPixmap(
                 QPixmap.fromImage(image).scaled(
                     self.size(),
                     Qt.AspectRatioMode.KeepAspectRatio,
-                    Qt.TransformationMode.SmoothTransformation,
+                    Qt.TransformationMode.SmoothTransformation
+                    if s < 1
+                    else Qt.TransformationMode.FastTransformation,
                 )
             )
-        # Zoomed: draw only the visible part. Nearest-neighbour from 1:1 up, so
-        # frame pixels show as crisp blocks — inspecting them is the point.
+        # Zoomed: draw only the visible part.
         kx = image.width() / self.source_size.width()
         ky = image.height() / self.source_size.height()
         source = QRectF(view.left() * kx, view.top() * ky, view.width() * kx, view.height() * ky)
@@ -181,9 +188,7 @@ class Viewer(QLabel):
 
     def resizeEvent(self, event) -> None:
         super().resizeEvent(event)
-        # Redraw only: a zoomed view keeps its centre and level, and reporting
-        # the fit level on every resize would bury the worker's status lines.
-        self._render()
+        self._zoom_changed()  # a zoomed view keeps its centre and level; fit's level moves
 
     # --- selecting ----------------------------------------------------------
 
@@ -246,7 +251,7 @@ class Viewer(QLabel):
             self._origin = event.pos()
             self._band.setGeometry(QRect(self._origin, QSize()))
             return self._band.show()
-        if self._scale is not None:  # zoomed: an unarmed drag pans
+        if self._zoomed_in():  # an unarmed drag pans
             self._pan_from = event.position()
             return self.setCursor(Qt.CursorShape.ClosedHandCursor)
         super().mousePressEvent(event)
@@ -270,7 +275,7 @@ class Viewer(QLabel):
             delta = (event.position() - self._pan_from) / s
             self._pan_from = event.position()
             self._centre = view.center() - delta
-            self._changed()
+            self._zoom_changed()
 
     def mouseReleaseEvent(self, event) -> None:
         if self._pan_from is not None:
@@ -283,7 +288,7 @@ class Viewer(QLabel):
         self.arm(False)
 
         start, end = self.to_image(self._origin), self.to_image(event.pos())
-        # Both ends are pixels inside the selection, whichever way the drag went.
+        # Both ends are pixels inside the Region, whichever way the drag went.
         # Not QRect(start, end): it is already inclusive, and its normalized()
         # shifts the origin of an up-left drag.
         x, y = min(start.x(), end.x()), min(start.y(), end.y())
