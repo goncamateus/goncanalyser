@@ -5,7 +5,8 @@ so an untouched panel costs nothing per frame. Nothing is written in place — t
 caller's frame is reused whenever a paused frame is re-rendered, so it must stay
 pristine.
 
-    brightness/contrast -> saturation -> gamma -> colour space -> blur -> threshold
+    brightness/contrast -> saturation -> gamma -> equalisation -> colour space
+        -> blur -> threshold
 
 The colour space conversion is *not* cosmetic here: it lands before the blur and
 the threshold, so everything downstream — edges, keypoints, texture — measures
@@ -36,6 +37,9 @@ COLOR_SPACES: dict[str, int | None] = {
 }
 
 BLURS = ("None", "Gaussian", "Median")
+
+EQUALISATIONS = ("None", "Global", "Adaptive")
+EQUALISATION_CHANNELS = ("Luminance", "Per channel")
 
 THRESHOLDS = (
     "None",
@@ -160,13 +164,25 @@ def sample_target_colour(bgr: np.ndarray, x: int, y: int, s: Settings) -> tuple[
     """The Target colour under a point of the *raw* frame, as BGR.
 
     Averages a small patch around (x, y), clipped at the frame's edges, after
-    the point-wise adjustments, so the Target colour is the one the Colour
-    range will compare against.
+    the tone adjustments and the equalisation, so the Target colour is the one
+    the Colour range will compare against.
     """
     half = SAMPLE_SIZE // 2
+    if s.equalisation != "None":
+        # Equalisation is not point-wise: the colour at a point depends on the
+        # whole histogram, so the patch is cut from the equalised frame instead.
+        # Inside the region that is the region's curve, as the chain sees it.
+        # ponytail: outside the region the full frame's curve stands in; the
+        # chain never equalises those pixels, so there is no "right" answer.
+        rect = roi_rect(bgr.shape, s)
+        if rect is not None and rect[0] <= x < rect[0] + rect[2] and rect[1] <= y < rect[1] + rect[3]:
+            rx, ry, rw, rh = rect
+            bgr, x, y = bgr[ry : ry + rh, rx : rx + rw], x - rx, y - ry
+        bgr = equalise(tone(np.ascontiguousarray(bgr), s), s)
     h, w = bgr.shape[:2]
     patch = bgr[max(0, y - half) : min(h, y + half + 1), max(0, x - half) : min(w, x + half + 1)]
-    patch = tone(np.ascontiguousarray(patch), s)
+    if s.equalisation == "None":
+        patch = tone(np.ascontiguousarray(patch), s)
     b, g, red = patch.reshape(-1, 3).mean(axis=0).round().astype(int)
     return (int(b), int(g), int(red))
 
@@ -235,6 +251,26 @@ def tone(bgr: np.ndarray, s: Settings) -> np.ndarray:
     return out
 
 
+def equalise(bgr: np.ndarray, s: Settings) -> np.ndarray:
+    """Histogram equalisation of a BGR frame. Not point-wise, so not part of `tone`.
+
+    Luminance is Y of YCrCb rather than L of LAB: Y is the same BT.601 luma
+    COLOR_BGR2GRAY computes, so equalising it and then picking Grayscale gives
+    textbook `equalizeHist` of the grey frame. L of LAB drifts ~7 levels from it.
+    """
+    if s.equalisation == "None":
+        return bgr
+    if s.equalisation == "Adaptive":
+        tiles = max(1, int(s.tile_grid))
+        op = cv2.createCLAHE(clipLimit=float(s.clip_limit), tileGridSize=(tiles, tiles)).apply
+    else:
+        op = cv2.equalizeHist
+    if s.equalisation_channels == "Per channel":
+        return cv2.merge([op(c) for c in cv2.split(bgr)])
+    y, cr, cb = cv2.split(cv2.cvtColor(bgr, cv2.COLOR_BGR2YCrCb))
+    return cv2.cvtColor(cv2.merge((op(y), cr, cb)), cv2.COLOR_YCrCb2BGR)
+
+
 def apply(bgr: np.ndarray, s: Settings) -> np.ndarray:
     """The whole preprocessing chain. Always returns a 3-channel BGR-shaped array.
 
@@ -245,7 +281,7 @@ def apply(bgr: np.ndarray, s: Settings) -> np.ndarray:
     given, and the blurs read a kernel's worth of neighbours across the border.
     Both would make the result depend on pixels outside the rectangle.
     """
-    out = tone(crop(bgr, s), s)
+    out = equalise(tone(crop(bgr, s), s), s)
     out = to_color_space(out, s.color_space)
 
     k = odd_kernel(s.blur)

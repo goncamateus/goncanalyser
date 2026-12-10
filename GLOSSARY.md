@@ -28,3 +28,24 @@ _Avoid_: inverted colour range, colour exclusion
 **Target colour**:
 The single colour a Colour range keeps pixels around.
 _Avoid_: picked colour, key colour, reference colour
+
+**Histogram equalisation**:
+A preprocessing stage that spreads the working frame's intensities over the full range,
+so low-contrast detail becomes visible. Has two kinds, Global and Adaptive, and acts
+either on the Luminance alone or on every channel.
+_Avoid_: auto contrast, normalisation, stretch
+
+**Global equalisation**:
+A kind of Histogram equalisation that uses one histogram for the whole frame (or the
+whole region, when one is selected).
+_Avoid_: plain equalisation
+
+**Adaptive equalisation**:
+A kind of Histogram equalisation that equalises each tile of the frame on its own, with
+a limit on how far contrast may be boosted, so bright areas do not blow out.
+_Avoid_: local equalisation, CLAHE (in prose; fine as the label)
+
+**Luminance**:
+The brightness component of a colour, separated from its hue. Equalising the Luminance
+raises contrast without changing colours; equalising every channel changes them.
+_Avoid_: lightness, intensity, brightness channel

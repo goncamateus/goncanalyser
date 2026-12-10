@@ -74,6 +74,35 @@ monotonic across the whole range — so it is the safer of the two when detail m
 
 ![Gamma from 0.1 to 3.0](../assets/images/adjust_gamma.jpg)
 
+### Histogram equalisation
+
+| Name | Field | Type | Values | Default | Note |
+|---|---|---|---|---|---|
+| Equalisation | `equalisation` | choice | `None`, `Global`, `Adaptive` | `None` | Runs after Gamma, before the Colour space |
+| Channels | `equalisation_channels` | choice | `Luminance`, `Per channel` | `Luminance` | What the equalisation acts on |
+| Clip limit | `clip_limit` | float | 1.0 … 10.0 | `2.0` | Adaptive only. How far contrast may be boosted |
+| Tile grid | `tile_grid` | int | 2 … 16 | `8` | Adaptive only. Tiles per side |
+
+Lets the frame's own histogram decide how to spread its intensities, instead of a fixed curve
+you tune by hand. With a region selected, only the region's pixels shape the curve.
+
+#### Effect analysis
+
+**Global** maps the cumulative histogram onto the full range: the narrow band a hazy or
+low-contrast frame lives in is stretched to 0–255, so pasture and bare soil stop being the
+same grey. **Adaptive** (CLAHE) does this per tile, with the clip limit capping how much any
+tile is boosted, which brings out texture without blowing out the bright areas (white cattle,
+sky) that Global pushes to 255.
+
+**Luminance** equalises only Y of YCrCb, so colours keep their hue and a Colour range picked
+before equalising still finds its colour. Y is the same luma `Grayscale` computes, so with the
+Colour space on `Grayscale` the result is textbook equalisation of the grey frame. **Per
+channel** equalises B, G and R separately; under any colour cast each channel gets its own
+curve and colours shift (beige soil on a green field turns pink). Switch the view to
+*Histogram* to see the flattened histogram.
+
+![Equalisation: None, Global and Adaptive (clip 2 and 8) on Luminance, Global per channel](../assets/images/adjust_equalisation.jpg)
+
 ### Colour space
 
 | Name | Field | Type | Values | Default |

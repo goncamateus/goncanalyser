@@ -42,6 +42,10 @@ class Settings:
     contrast: float = 1.0  # multiplicative gain, 1.0 = identity
     saturation: float = 1.0  # HSV S gain, 1.0 = identity
     gamma: float = 1.0  # <1 darkens, >1 lifts shadows
+    equalisation: str = "None"  # None | Global | Adaptive
+    equalisation_channels: str = "Luminance"  # Luminance | Per channel
+    clip_limit: float = 2.0  # Adaptive only: how far contrast may be boosted
+    tile_grid: int = 8  # Adaptive only: tiles per side
     color_space: str = "BGR"  # BGR | Grayscale | HSV | LAB | HLS
     blur_kind: str = "None"  # None | Gaussian | Median
     blur: int = 0  # kernel; 0 or 1 = off
