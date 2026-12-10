@@ -1,12 +1,13 @@
-"""The image label, with a rubber band for selecting a region.
+"""The image label, with Zoom and a rubber band for selecting a region.
 
-Two jobs beyond painting a pixmap:
+Three jobs beyond painting a pixmap:
 
-* **Map a widget click to an image pixel.** The pixmap is scaled to fit with
-  `KeepAspectRatio` and centred, so one axis carries a letterbox offset. Getting
-  this wrong puts the selection somewhere other than where it was drawn, which is
-  the kind of bug that looks like an off-by-a-bit rather than an error — hence
-  `_demo` below.
+* **Map a widget click to an image pixel.** At fit the frame is scaled with
+  `KeepAspectRatio` and centred, so one axis carries a letterbox offset; zoomed,
+  only the visible part is drawn. Getting this wrong puts the selection somewhere
+  other than where it was drawn, which is the kind of bug that looks like an
+  off-by-a-bit rather than an error — hence `_demo` below and tests/test_zoom.py.
+* **Zoom and pan**, view-only: the worker never hears of it.
 * **Drag out a rectangle**, using `QRubberBand` rather than custom painting.
 
 Selection is armed, not always-on: a click is otherwise indistinguishable from a
@@ -14,9 +15,14 @@ click meant for anything else, and an accidental drag would silently re-crop the
 analysis.
 """
 
-from PyQt6.QtCore import QPoint, QRect, QSize, Qt, pyqtSignal
-from PyQt6.QtGui import QImage, QPixmap
+import math
+
+from PyQt6.QtCore import QPoint, QPointF, QRect, QRectF, QSize, Qt, pyqtSignal
+from PyQt6.QtGui import QImage, QPainter, QPixmap
 from PyQt6.QtWidgets import QLabel, QRubberBand, QSizePolicy
+
+MAX_ZOOM = 32.0  # screen px per frame px
+WHEEL_STEP = 1.25  # scale factor per wheel notch, and per Ctrl+= / Ctrl+-
 
 
 class Viewer(QLabel):
@@ -28,6 +34,7 @@ class Viewer(QLabel):
     # window opens with nothing in it; only fires while there is no source, so it
     # cannot throw away a loaded frame by accident.
     open_requested = pyqtSignal()
+    zoomed = pyqtSignal(float)  # screen px per frame px, after any Zoom change
 
     def __init__(self):
         super().__init__(
@@ -42,17 +49,141 @@ class Viewer(QLabel):
         self._picking = False
         self._band = QRubberBand(QRubberBand.Shape.Rectangle, self)
         self._origin = QPoint()
+        self._drawing = False  # a rubber band drag is under way
+        self._pan_from: QPointF | None = None  # last cursor point of a pan drag
+
+        # Zoom: screen px per frame px, or None for fit (so a resize keeps fitting),
+        # and the frame point at the middle of the viewer.
+        self._scale: float | None = None
+        self._centre = QPointF()
+        self._zoomable = True
+        self._image: QImage | None = None  # last frame shown, redrawn on Zoom changes
+
+    # --- zoom ---------------------------------------------------------------
+
+    def _fit_scale(self) -> float:
+        iw, ih = self.source_size.width(), self.source_size.height()
+        if iw <= 0 or ih <= 0:
+            return 0.0
+        return min(self.width() / iw, self.height() / ih)
+
+    def _geometry(self) -> tuple[float, QRectF]:
+        """The scale, and the visible part of the frame in frame pixels.
+
+        On an axis where the zoomed frame is smaller than the viewer it is centred
+        (letterbox, as at fit); on one where it is larger, the centre is clamped so
+        the view never runs off the frame.
+        """
+        iw, ih = self.source_size.width(), self.source_size.height()
+        fit = self._fit_scale()
+        if fit <= 0:
+            return 0.0, QRectF()
+        s = fit if self._scale is None else self._scale
+
+        def axis(size: float, extent: int, centre: float) -> tuple[float, float]:
+            span = size / s
+            if span >= extent:
+                return 0.0, float(extent)
+            return min(max(centre - span / 2, 0.0), extent - span), span
+
+        x0, vw = axis(self.width(), iw, self._centre.x())
+        y0, vh = axis(self.height(), ih, self._centre.y())
+        return s, QRectF(x0, y0, vw, vh)
+
+    @property
+    def zoomable(self) -> bool:
+        return self._zoomable
+
+    @zoomable.setter
+    def zoomable(self, on: bool) -> None:
+        """Off for anything that is not the frame (the Histogram plot): back to fit."""
+        self._zoomable = on
+        if not on:
+            self.fit()
+
+    @property
+    def visible(self) -> QRectF:
+        """The part of the frame on screen, in frame pixels."""
+        return self._geometry()[1]
+
+    def zoom_at(self, point: QPoint | QPointF, factor: float) -> None:
+        """Multiply the scale by `factor`, keeping the frame point under `point` put.
+
+        Bounded below by fit (never smaller than the whole frame) and above by
+        MAX_ZOOM screen px per frame px, or fit if a tiny frame already exceeds it.
+        """
+        fit = self._fit_scale()
+        if fit <= 0 or not self._zoomable:
+            return
+        s, _ = self._geometry()
+        anchor = self._to_frame(point)
+        new = min(max(s * factor, fit), max(MAX_ZOOM, fit))
+        # Solve for the centre that puts `anchor` back under `point` at the new
+        # scale; _geometry clamps it if that would run off the frame.
+        self._centre = QPointF(
+            anchor.x() + (self.width() / 2 - point.x()) / new,
+            anchor.y() + (self.height() / 2 - point.y()) / new,
+        )
+        # Snap: a wheel run in and back out lands a float hair above fit.
+        self._scale = None if new <= fit * (1 + 1e-9) else new
+        self._changed()
+
+    def zoom_centre(self, factor: float) -> None:
+        self.zoom_at(QPointF(self.width() / 2, self.height() / 2), factor)
+
+    def fit(self) -> None:
+        self._scale = None
+        self._changed()
+
+    def one_to_one(self) -> None:
+        s, _ = self._geometry()
+        if s > 0:
+            self.zoom_centre(1 / s)
 
     # --- painting -----------------------------------------------------------
 
     def show_image(self, image: QImage) -> None:
-        self.setPixmap(
-            QPixmap.fromImage(image).scaled(
-                self.size(),
-                Qt.AspectRatioMode.KeepAspectRatio,
-                Qt.TransformationMode.SmoothTransformation,
+        self._image = image
+        self._render()
+
+    def _changed(self) -> None:
+        self._render()
+        self.zoomed.emit(self._geometry()[0])
+
+    def _render(self) -> None:
+        image = self._image
+        if image is None:
+            return
+        s, view = self._geometry()
+        if self._scale is None or s <= 0:  # fit, or the Histogram plot
+            return self.setPixmap(
+                QPixmap.fromImage(image).scaled(
+                    self.size(),
+                    Qt.AspectRatioMode.KeepAspectRatio,
+                    Qt.TransformationMode.SmoothTransformation,
+                )
             )
-        )
+        # Zoomed: draw only the visible part. Nearest-neighbour from 1:1 up, so
+        # frame pixels show as crisp blocks — inspecting them is the point.
+        kx = image.width() / self.source_size.width()
+        ky = image.height() / self.source_size.height()
+        source = QRectF(view.left() * kx, view.top() * ky, view.width() * kx, view.height() * ky)
+        w, h = view.width() * s, view.height() * s
+        target = QRectF((self.width() - w) / 2, (self.height() - h) / 2, w, h)
+
+        canvas = QPixmap(self.size())
+        canvas.fill(Qt.GlobalColor.transparent)
+        painter = QPainter(canvas)
+        painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform, s < 1)
+        painter.drawImage(target, image, source)
+        painter.end()
+        self.setPixmap(canvas)
+
+    def resizeEvent(self, event) -> None:
+        super().resizeEvent(event)
+        # Redraw only: a zoomed view keeps its centre and level, and reporting
+        # the fit level on every resize would bury the worker's status lines.
+        self._render()
 
     # --- selecting ----------------------------------------------------------
 
@@ -83,28 +214,48 @@ class Viewer(QLabel):
         is a perfectly clear "select out to the border", and refusing it would
         make the corners of the image hard to reach.
         """
-        iw, ih = self.source_size.width(), self.source_size.height()
-        if iw <= 0 or ih <= 0:
+        s, view = self._geometry()
+        if s <= 0:
             return QPoint(0, 0)
-        scale = min(self.width() / iw, self.height() / ih)
-        if scale <= 0:
-            return QPoint(0, 0)
-        ox = (self.width() - iw * scale) / 2
-        oy = (self.height() - ih * scale) / 2
-        x = int((point.x() - ox) / scale)
-        y = int((point.y() - oy) / scale)
-        return QPoint(min(max(0, x), iw - 1), min(max(0, y), ih - 1))
+        # Clamped to what is on screen, not the whole frame: with Zoom on, a drag
+        # off the edge means "out to the edge I can see".
+        f = self._to_frame(point)
+        # The tolerance stops float dust (a right edge of 250.0000001) from
+        # counting a pixel that is not on screen.
+        eps = 1e-6
+        x = min(max(math.floor(f.x()), math.floor(view.left() + eps)), math.ceil(view.right() - eps) - 1)
+        y = min(max(math.floor(f.y()), math.floor(view.top() + eps)), math.ceil(view.bottom() - eps) - 1)
+        return QPoint(x, y)
+
+    def _to_frame(self, point: QPoint | QPointF) -> QPointF:
+        """Widget coordinates -> frame coordinates, unclamped and unrounded."""
+        s, view = self._geometry()
+        ox = (self.width() - view.width() * s) / 2  # letterbox; 0 on a zoomed-in axis
+        oy = (self.height() - view.height() * s) / 2
+        return QPointF(view.left() + (point.x() - ox) / s, view.top() + (point.y() - oy) / s)
 
     def mousePressEvent(self, event) -> None:
         if self._picking and event.button() == Qt.MouseButton.LeftButton:
             self.arm_pick(False)
             point = self.to_image(event.pos())
             return self.picked.emit(point.x(), point.y())
-        if not self._arming or event.button() != Qt.MouseButton.LeftButton:
+        if event.button() != Qt.MouseButton.LeftButton:
             return super().mousePressEvent(event)
-        self._origin = event.pos()
-        self._band.setGeometry(QRect(self._origin, QSize()))
-        self._band.show()
+        if self._arming:
+            self._drawing = True
+            self._origin = event.pos()
+            self._band.setGeometry(QRect(self._origin, QSize()))
+            return self._band.show()
+        if self._scale is not None:  # zoomed: an unarmed drag pans
+            self._pan_from = event.position()
+            return self.setCursor(Qt.CursorShape.ClosedHandCursor)
+        super().mousePressEvent(event)
+
+    def wheelEvent(self, event) -> None:
+        notches = event.angleDelta().y() / 120  # trackpads send fractions of one
+        if not notches or self._fit_scale() <= 0:
+            return super().wheelEvent(event)
+        self.zoom_at(event.position(), WHEEL_STEP**notches)
 
     def mouseDoubleClickEvent(self, event) -> None:
         if self.source_size.isEmpty() and event.button() == Qt.MouseButton.LeftButton:
@@ -112,19 +263,32 @@ class Viewer(QLabel):
         super().mouseDoubleClickEvent(event)
 
     def mouseMoveEvent(self, event) -> None:
-        if self._band.isVisible():
+        if self._drawing:
             self._band.setGeometry(QRect(self._origin, event.pos()).normalized())
+        elif self._pan_from is not None:
+            s, view = self._geometry()
+            delta = (event.position() - self._pan_from) / s
+            self._pan_from = event.position()
+            self._centre = view.center() - delta
+            self._changed()
 
     def mouseReleaseEvent(self, event) -> None:
-        if not self._band.isVisible():
+        if self._pan_from is not None:
+            self._pan_from = None
+            return self.setCursor(Qt.CursorShape.ArrowCursor)
+        if not self._drawing:
             return super().mouseReleaseEvent(event)
+        self._drawing = False
         self._band.hide()
         self.arm(False)
 
         start, end = self.to_image(self._origin), self.to_image(event.pos())
-        # normalized() so dragging up-left works as well as down-right.
-        rect = QRect(start, end).normalized()
-        self.selected.emit(rect.x(), rect.y(), rect.width() + 1, rect.height() + 1)
+        # Both ends are pixels inside the selection, whichever way the drag went.
+        # Not QRect(start, end): it is already inclusive, and its normalized()
+        # shifts the origin of an up-left drag.
+        x, y = min(start.x(), end.x()), min(start.y(), end.y())
+        w, h = abs(end.x() - start.x()) + 1, abs(end.y() - start.y()) + 1
+        self.selected.emit(x, y, w, h)
 
 
 def _demo() -> None:

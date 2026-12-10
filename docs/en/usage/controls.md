@@ -1,6 +1,6 @@
 # Image and video controls
 
-Playback, frame scrubbing, viewer scaling, region selection, batch image processing, and the
+Playback, frame scrubbing, viewer scaling and Zoom, region selection, batch image processing, and the
 full keyboard and mouse reference.
 
 ## The transport bar
@@ -57,28 +57,39 @@ Open one image and the ◀, Play, ▶ and slider all disable themselves. There i
 scrub, step through or play, and leaving them live would be four controls that do nothing. The
 `View` picker and every tab still work normally.
 
-## Viewer scaling — and what is not here
+## Viewer scaling and Zoom
 
-The frame is scaled to fit the viewer with `KeepAspectRatio` and a smooth transformation, and
-centred, so one axis carries a letterbox. The viewer has a minimum size of 640×360 and takes
-all the space the window gives it.
+The frame opens scaled to fit the viewer, with `KeepAspectRatio`, centred, so one axis carries a
+letterbox. The viewer has a minimum size of 640×360 and takes all the space the window gives it.
 
-!!! warning "There is no zoom or pan"
+From there you can zoom in to inspect detail down to single pixels:
 
-    This is a deliberate statement of scope, not an omission from this page. The viewer fits
-    the frame to the window and that is all it does — there is no zoom control, no wheel
-    handler, no drag-to-pan, and no 1:1 pixel mode.
+| Do | To |
+|---|---|
+| Scroll the wheel over the image | Zoom in or out around the cursor. The pixel under it stays put |
+| Left-drag the zoomed image | Pan. Stops at the frame edges |
+| ++ctrl+equal++ / ++ctrl+minus++ | Zoom in or out around the centre of the viewer |
+| ++ctrl+0++ | Back to fit |
+| ++ctrl+1++ | 1:1: one frame pixel per screen pixel |
 
-    Two things do the job people usually want zoom for:
+The status bar reports the level, as screen pixels per frame pixel: `zoom 100%` is 1:1. Zoom
+goes no further out than fit and no further in than 3200%. From 1:1 up, pixels are drawn as
+crisp blocks rather than smoothed, since inspecting them is the reason to be that close.
 
-    - **Resize the window** (or maximise it). The frame is re-scaled on every resize, so a
-      larger window is a larger image, at full smoothing.
-    - **Draw a region.** It does not magnify, but it does restrict the analysis to the part
-      you care about — which is the thing you were going to zoom in to check — and it makes
-      the expensive features an order of magnitude faster while you do.
+!!! note "Zoom changes what you see, never what is measured"
 
-    If you need to inspect individual pixels, export overlays and open them in an image
-    viewer.
+    The worker never hears about Zoom: the same frame gives the same numbers, overlays and
+    exports at any level. To limit what is *analysed*, draw a [region](#region-of-interest) —
+    that is the other rectangle, and the two are independent.
+
+Zoom stays where you left it while the video plays, steps or seeks, and when you switch the
+`View` — so you can flip between views and compare the same spot. Resizing the window keeps the
+centre and level. It goes back to fit when you open a new source, and is off on the Histogram
+view, which is a plot rather than the frame.
+
+**Draw** and the eyedropper work while zoomed and take priority over panning while armed. A
+region dragged past the edge of the viewer stops at the edge of what is *visible*, not of the
+whole frame — the image does not scroll along under the drag.
 
 ## Region of interest
 
@@ -197,6 +208,15 @@ Closing the application cancels a running job rather than waiting for it.
 | ++period++ | Step forward one frame |
 | ++comma++ | Step back one frame |
 
+### Zoom
+
+| Keys | Action |
+|---|---|
+| ++ctrl+equal++ | Zoom in |
+| ++ctrl+minus++ | Zoom out |
+| ++ctrl+0++ | Fit the frame to the viewer |
+| ++ctrl+1++ | 1:1 |
+
 ### File
 
 | Keys | Action |
@@ -232,6 +252,8 @@ That makes it the fastest way to answer "is this actually better than the defaul
 | Action | Where | Result |
 |---|---|---|
 | Left-drag | On the image, **after** pressing Draw | Selects a region. Disarms afterwards |
+| Left-drag | On the zoomed image, nothing armed | Pans |
+| Scroll | On the image | Zooms around the cursor |
 | Left-click | The progress pie in the status bar | Reopens a hidden dataset job window |
 | Scroll | A control tab | Scrolls that tab only — each has its own scroll area |
 | Left-click | A menu bar analysis entry | Raises that tab. Never opens a second window |

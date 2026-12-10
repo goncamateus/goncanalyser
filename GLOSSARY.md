@@ -49,3 +49,13 @@ _Avoid_: local equalisation, CLAHE (in prose; fine as the label)
 The brightness component of a colour, separated from its hue. Equalising the Luminance
 raises contrast without changing colours; equalising every channel changes them.
 _Avoid_: lightness, intensity, brightness channel
+
+**Region**:
+The rectangle of the frame that analysis is limited to. Everything outside it is left
+untouched and unmeasured; results are still reported in frame coordinates.
+_Avoid_: ROI (in prose), crop, selection
+
+**Zoom**:
+How much of the frame the viewer shows, and how large. Changes what you see, never what
+is measured: the same frame gives the same numbers at any Zoom.
+_Avoid_: magnification, Region

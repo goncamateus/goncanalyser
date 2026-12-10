@@ -62,7 +62,7 @@ from .dialogs import (
     open_source,
 )
 from .progress import JobDialog, PieProgress
-from .viewer import Viewer
+from .viewer import WHEEL_STEP, Viewer
 
 PANEL_WIDTH = 400
 
@@ -149,6 +149,12 @@ class MainWindow(QMainWindow):
             ("Space", self.toggle_play),
             (".", lambda: self.step(+1)),
             (",", lambda: self.step(-1)),
+            # Zoom. Ctrl++ as well as Ctrl+=: on most layouts + is a shifted =.
+            ("Ctrl+=", lambda: self.video.zoom_centre(WHEEL_STEP)),
+            ("Ctrl++", lambda: self.video.zoom_centre(WHEEL_STEP)),
+            ("Ctrl+-", lambda: self.video.zoom_centre(1 / WHEEL_STEP)),
+            ("Ctrl+0", lambda: self.video.fit()),
+            ("Ctrl+1", lambda: self.video.one_to_one()),
         ):
             QShortcut(QKeySequence(keys), self, slot)
 
@@ -174,6 +180,9 @@ class MainWindow(QMainWindow):
         self.video.selected.connect(self.on_region_drawn)
         self.video.picked.connect(self.on_colour_picked)
         self.video.open_requested.connect(self.open_file)
+        self.video.zoomed.connect(
+            lambda scale: self.statusBar().showMessage(f"zoom {scale * 100:.0f}%")
+        )
 
         # `self.view` is the one control that does not belong to a tab — it
         # decides which tab's output is on screen, so it sits with the image.
@@ -284,6 +293,7 @@ class MainWindow(QMainWindow):
         if self.source is not None:
             width, height = self.source.size
             self.video.source_size = QSize(width, height)
+            self.video.fit()  # a new source starts whole, whatever the last one was at
             self.adjust.set_frame_size(width, height)
         self.refresh_draw()
 
@@ -296,7 +306,7 @@ class MainWindow(QMainWindow):
         self.statusBar().showMessage("click a point on the image to pick its colour")
 
     def refresh_draw(self) -> None:
-        """Drawing and picking are meaningless over the Histogram — that is a plot,
+        """Drawing, picking and Zoom are meaningless over the Histogram — that is a plot,
         not the frame."""
         on_frame = self.view.currentText() != "Histogram"
         has_frame = self.source is not None and self.source.size != (0, 0)
@@ -305,6 +315,7 @@ class MainWindow(QMainWindow):
             button.setToolTip(
                 "" if on_frame else f"switch off the Histogram view to {verb} the frame"
             )
+        self.video.zoomable = on_frame
         if not on_frame:
             self.video.arm(False)
             self.video.arm_pick(False)
