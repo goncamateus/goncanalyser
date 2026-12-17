@@ -796,6 +796,18 @@ um disco por ponto rastreado e não o contorno de coisa alguma. Use Farneback qu
 coisa em movimento importa. A janela serve também de raio do disco, então aumentá-la produz uma
 máscara de aparência mais suave e menos honesta.
 
+### Amplificação de movimento
+
+Ative **Motion amplification** (`amplify_on`, desativada por padrão) e escolha `Amplified` no visualizador.
+A vista em tons de cinza amplia pequenas mudanças nos níveis intermediários da pirâmide laplaciana.
+Os detalhes mais finos e o fundo permanecem intactos. As medidas usam o quadro original.
+
+Comece com **Low** e **High** (`amplify_low`, `amplify_high`) em 0,2 e 3 Hz. As frequências ficam
+acima de zero e abaixo da metade da taxa de quadros. Em zero, **Frame rate** (`amplify_fps`) usa
+a taxa da fonte ou 30 fps se for desconhecida. **Pyramid levels** (`amplify_levels`) começa em 3.
+Ajuste **Gain** (`amplify_alpha`, padrão 10) durante a pausa. Saltar para outro quadro ou alterar
+a faixa reinicia os filtros.
+
 ### Mapa de calor
 
 | Nome | Campo | Tipo | Faixa | Padrão | Descrição |

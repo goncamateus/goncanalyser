@@ -71,6 +71,7 @@ desenhadas *por cima* da que você escolheu.
 | `Edges` | Structures | Canny, Sobel ou Laplaciano |
 | `Contour mask` | Structures | Contornos preenchidos — a máscara que o otimizador pontua |
 | `Motion mask` | Motion | O primeiro plano extraído |
+| `Amplified` | Motion | Vista em tons de cinza de pequenas mudanças periódicas |
 | `Motion heatmap` | Motion | Média exponencial do movimento, `COLORMAP_JET`, ponderada por pixel pelo próprio calor |
 | `HOG` | Global | A visualização de orientação de gradiente |
 | `LBP` | Global | A imagem de códigos do padrão binário local |

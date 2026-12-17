@@ -25,6 +25,7 @@ VIEWS = (
     "Contour mask",
     "Motion mask",
     "Motion heatmap",
+    "Amplified",
     "HOG",
     "LBP",
     "Histogram",
@@ -163,6 +164,14 @@ class Settings:
     heat_opacity: float = 0.5
     heat_window: int = 20  # frames the heat is averaged over
     heat_threshold: float = 0.05  # 0..1 of full scale; below this stays cold
+
+    # Motion amplification is a view only, independent of the detector.
+    amplify_on: bool = False
+    amplify_alpha: float = 10.0
+    amplify_low: float = 0.2
+    amplify_high: float = 3.0
+    amplify_levels: int = 3
+    amplify_fps: float = 0.0
 
     motion_min_area: int = 50
     motion_boxes: bool = True

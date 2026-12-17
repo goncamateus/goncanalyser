@@ -99,6 +99,48 @@ def _subtractor(s: Settings):
     )
 
 
+class _Amplifier:
+    """Band-pass the middle Laplacian levels independently of the detector."""
+
+    def __init__(self, shape, low: float, high: float, levels: int, fps: float):
+        self.key = (shape, low, high, levels, fps)
+        self.levels = levels
+        # Exact one-pole smoothing factors for the two cutoffs in Hz.
+        self.slow_gain, self.fast_gain = -np.expm1(-2 * np.pi * np.array([low, high]) / fps)
+        self.slow: list[np.ndarray] = []
+        self.fast: list[np.ndarray] = []
+        self.index: int | None = None
+        self.signal = np.zeros(shape, np.float32)
+
+    def update(self, gray: np.ndarray, index: int) -> np.ndarray:
+        if index == self.index:
+            return self.signal
+        restart = self.index is None or index != self.index + 1
+        # Skip the finest detail and the coarsest residual. Only reconstruct
+        # the change, so the original grey image can be added back unfiltered.
+        level = cv2.pyrDown(gray.astype(np.float32))
+        bands = []
+        for _ in range(self.levels - 1):
+            smaller = cv2.pyrDown(level)
+            bands.append(level - cv2.pyrUp(smaller, dstsize=level.shape[::-1]))
+            level = smaller
+
+        if restart:
+            self.slow = bands
+            self.fast = [band.copy() for band in bands]
+            self.signal.fill(0)
+        else:
+            delta = np.zeros_like(level)
+            for i in reversed(range(len(bands))):
+                cv2.accumulateWeighted(bands[i], self.slow[i], self.slow_gain)
+                cv2.accumulateWeighted(bands[i], self.fast[i], self.fast_gain)
+                delta = cv2.pyrUp(delta, dstsize=bands[i].shape[::-1])
+                delta += self.fast[i] - self.slow[i]
+            self.signal = cv2.pyrUp(delta, dstsize=gray.shape[::-1])
+        self.index = index
+        return self.signal
+
+
 class MotionState:
     """Everything motion carries from one frame to the next.
 
@@ -117,9 +159,27 @@ class MotionState:
        the wrong shape, or holding the wrong number of frames.
     """
 
-    def __init__(self):
+    def __init__(self, fps: float = 0.0):
+        self.fps = fps
+        self.amplifier: _Amplifier | None = None
         self.pending = 0  # the frame index about to be analysed
         self.reset(None)
+
+    def amplified(self, gray: np.ndarray, s: Settings) -> np.ndarray:
+        """Return a grayscale view. Changing gain can reuse the paused signal."""
+        # ponytail: use 30 Hz for image sequences without a reported frame rate.
+        fps = s.amplify_fps if s.amplify_fps > 0 else self.fps
+        if not np.isfinite(fps) or fps <= 0:
+            fps = 30.0
+        margin = fps * 0.0001
+        high = min(fps / 2 - margin, max(2 * margin, s.amplify_high))
+        low = min(high - margin, max(margin, s.amplify_low))
+        levels = min(6, max(2, int(s.amplify_levels)))
+        key = (gray.shape, low, high, levels, fps)
+        if self.amplifier is None or self.amplifier.key != key:
+            self.amplifier = _Amplifier(*key)
+        signal = self.amplifier.update(gray, self.pending)
+        return np.clip(np.rint(gray + s.amplify_alpha * signal), 0, 255).astype(np.uint8)
 
     def at(self, index: int) -> "MotionState":
         """Name the frame index that is about to be analysed. Returns self.
@@ -290,6 +350,16 @@ def _speeds(centres, previous, limit: float) -> list[float]:
 
 
 def run(frame: np.ndarray, s: Settings, out, state: MotionState | None = None) -> None:
+    """Keep the amplified view separate from the frame used for detection."""
+    if state is not None:
+        if s.amplify_on:
+            out.canvases["Amplified"] = to_bgr(state.amplified(to_gray(frame), s))
+        else:
+            state.amplifier = None
+    _detect(frame, s, out, state)
+
+
+def _detect(frame: np.ndarray, s: Settings, out, state: MotionState | None) -> None:
     """Motion for one frame. Does nothing without a state to carry — by design.
 
     `state=None` is not an error: it is what `pipeline.process` and every

@@ -88,6 +88,14 @@ class MotionTab(Section):
             "region on the Adjust tab and the heat is confined to it."
         )
 
+        self.group("Motion amplification")
+        self.check("Enable Amplified view", field="amplify_on")
+        self.knob("Gain", 0, 100, 10, field="amplify_alpha")
+        self.knob("Low (Hz)", 0.01, 60, 0.2, 100, field="amplify_low")
+        self.knob("High (Hz)", 0.01, 60, 3, 100, field="amplify_high")
+        self.knob("Pyramid levels", 2, 6, 3, field="amplify_levels", cast=int)
+        self.knob("Frame rate (0 = auto)", 0, 240, 0, 10, field="amplify_fps")
+
         self.group("Moving objects")
         self.knob("Min area (px)", 0, 5000, 50, tip="contours smaller than this are noise",
                   field="motion_min_area", cast=int)

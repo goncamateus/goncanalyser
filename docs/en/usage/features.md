@@ -790,6 +790,17 @@ disc per tracked point rather than the outline of anything. Use Farneback when t
 the moving thing matters. The window doubles as the disc radius, so raising it produces a
 smoother-looking but less honest mask.
 
+### Motion amplification
+
+Enable **Motion amplification** (`amplify_on`, off by default) and choose `Amplified` in the viewer.
+The grayscale view exaggerates small changes in the middle levels of a Laplacian pyramid.
+The finest detail and the coarse background stay untouched. Measurements use the original frame.
+
+Start with **Low** and **High** (`amplify_low`, `amplify_high`) at 0.2 and 3 Hz. Both are
+kept above zero and below half the frame rate. **Frame rate** (`amplify_fps`) at 0 uses the source
+rate or 30 fps if unknown. **Pyramid levels** (`amplify_levels`) defaults to 3. Tune **Gain**
+(`amplify_alpha`, default 10) while paused. Seeking or changing the band resets the filters.
+
 ### Heatmap
 
 | Name | Field | Type | Range | Default | Description |

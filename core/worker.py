@@ -59,7 +59,7 @@ class Worker(QThread):
         # The one piece of the chain that outlives a frame. Owned here rather
         # than by the pipeline so a running export cannot share — and disturb —
         # the background model the viewer is looking at.
-        self.motion = MotionState()
+        self.motion = MotionState(source.fps)
         self._running = True
         self._index = 0  # the frame being displayed
         # The decoded frame on screen, for the eyedropper. Rebound, never written

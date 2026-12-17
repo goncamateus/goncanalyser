@@ -150,3 +150,43 @@ def test_farneback_interval_reports_pixels_per_frame(interval):
         assert not heat.any()
     inner = heats[-1][40:-40, 40:-40]  # away from the wrap-around seam
     assert np.median(inner) == pytest.approx(64, rel=0.15)
+
+
+def test_amplified_flat_frames_and_clamped_bands():
+    frame = np.full((35, 47, 3), 173, np.uint8)
+    s = Settings(amplify_on=True, amplify_low=50, amplify_high=-2)
+    out, state = play([frame] * 5, s, MotionState(10))
+    np.testing.assert_array_equal(out.canvases["Amplified"], frame)
+    assert not out.metrics and not out.ops
+    off, _ = play([frame], Settings(), state, start=5)
+    assert "Amplified" not in off.canvases
+    assert state.amplifier is None
+
+
+def test_amplified_is_view_only_and_live_while_paused(diff):
+    images = clip(4)
+    s = replace(diff, amplify_on=True)
+    out, state = play(images, s)
+    normal, _ = play(images, diff)
+    assert out.metrics == normal.metrics
+    for name in normal.canvases:
+        np.testing.assert_array_equal(out.canvases[name], normal.canvases[name])
+    assert np.any(out.canvases["Amplified"] != images[-1])
+    muted, _ = play(images[-1:], replace(s, amplify_alpha=0), state, start=5)
+    np.testing.assert_array_equal(muted.canvases["Amplified"], images[-1])
+    again, _ = play(images[-1:], s, state, start=5)
+    np.testing.assert_array_equal(again.canvases["Amplified"], out.canvases["Amplified"])
+    seek, _ = play(images[:1], s, state, start=20)
+    np.testing.assert_array_equal(seek.canvases["Amplified"], images[0])
+
+
+def test_amplified_fps_and_model_changes():
+    images = clip(4)
+    s = Settings(amplify_on=True)
+    auto, state = play(images, s, MotionState(0))
+    override, _ = play(images, replace(s, amplify_fps=30), MotionState(10))
+    np.testing.assert_array_equal(auto.canvases["Amplified"], override.canvases["Amplified"])
+    for i, changed in enumerate((replace(s, amplify_fps=15), replace(s, amplify_levels=4),
+                                 replace(s, amplify_low=0.8))):
+        first, _ = play(images[:1], changed, state, start=6 + i)
+        np.testing.assert_array_equal(first.canvases["Amplified"], images[0])

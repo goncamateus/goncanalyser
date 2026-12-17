@@ -119,7 +119,7 @@ def write(path: str, s: Settings, out_dir: str, formats: tuple[str, ...]):
     # This run's own motion state. The loop below is strictly sequential, frame 0
     # upwards, which is exactly what it wants — and it is a separate object from
     # the viewer's, so exporting while the window plays disturbs neither.
-    state = MotionState()
+    state = MotionState(source.fps)
 
     try:
         for index in range(total if measured else 0):

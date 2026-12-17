@@ -70,6 +70,7 @@ whichever one you picked.
 | `Edges` | Structures | Canny, Sobel or Laplacian |
 | `Contour mask` | Structures | Filled contours — the mask the optimiser scores |
 | `Motion mask` | Motion | The extracted foreground |
+| `Amplified` | Motion | Grayscale view of subtle periodic changes |
 | `Motion heatmap` | Motion | Exponential average of motion, `COLORMAP_JET`, weighted per pixel by its own heat |
 | `HOG` | Global | The gradient-orientation visualisation |
 | `LBP` | Global | The local-binary-pattern code image |
