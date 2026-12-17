@@ -1,9 +1,7 @@
 """Motion tab — heatmap, foreground extraction, and which algorithm found it.
 
-Every knob for all six algorithms is on screen at once, and which ones are live
-depends on the combo at the top. That is deliberate and matches the rest of the
-workspace: nothing hides, and a parameter you cannot see is a parameter you
-cannot compare. Each group says which algorithms read it.
+Temporal std shows its window and gain only when selected. The other groups
+stay visible so their settings can be compared.
 """
 
 from features.motion import MOTION_ALGOS
@@ -16,7 +14,7 @@ class MotionTab(Section):
         super().__init__()
 
         self.group("Algorithm")
-        self.combo(MOTION_ALGOS, field="motion_algo")
+        algorithm = self.combo(MOTION_ALGOS, field="motion_algo")
         self.knob("Sensitivity", 1, 255, 25,
                   tip="grey levels of change that count as motion — lower finds more",
                   field="motion_threshold", cast=int)
@@ -24,9 +22,17 @@ class MotionTab(Section):
                   tip="morphological open kernel; 0 or 1 = off. The first thing to "
                       "reach for when the mask is speckled", field="motion_open", cast=int)
         self.note(
-            "All six report motion as a 0..255 image before <b>Sensitivity</b> cuts it "
+            "All seven report motion as a 0..255 image before <b>Sensitivity</b> cuts it "
             "into a mask, so the threshold means the same thing whichever you pick. "
             "Optical flow is scaled on the way in — 8 px/frame reads as full scale."
+        )
+
+        temporal = self.group("Temporal std")
+        self.knob("Window (frames)", 2, 120, 60, field="std_window", cast=int)
+        self.knob("Gain", 0, 50, 15, 10, field="std_gain")
+        temporal.setVisible(algorithm.currentText() == "Temporal std")
+        algorithm.currentTextChanged.connect(
+            lambda name: temporal.setVisible(name == "Temporal std")
         )
 
         self.group("Background subtraction — MOG2 and KNN")

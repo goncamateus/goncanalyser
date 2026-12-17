@@ -680,7 +680,7 @@ will find the gaps between your objects instead of the objects.
 ### What it does
 
 The only feature that measures the time axis, which makes it the only one with state behind
-it. Six algorithms, all reporting the same thing: a 0–255 motion image, which one shared
+it. Seven algorithms, all reporting the same thing: a 0–255 motion image, which one shared
 **Sensitivity** threshold then cuts into a mask.
 
 | Algorithm | What it is | When to use it |
@@ -690,9 +690,10 @@ it. Six algorithms, all reporting the same thing: a 0–255 motion image, which 
 | `Farneback` | Dense optical flow | When the *shape* of the moving thing matters |
 | `Lucas-Kanade` | Sparse flow at tracked corners, each vector splatted as a disc | Fast, but a disc is not a segmentation |
 | `Frame difference` | Plain absolute difference | Simplest possible, no model, no adaptation |
+| `Temporal std` | Standard deviation per pixel | Slow changes, vibration and flicker |
 | `Three-frame difference` | Minimum of two consecutive differences | Drops the ghost a plain difference leaves *behind* the object |
 
-Because all six normalise to the same 0–255 image, **the knobs mean the same thing across all
+Because all seven normalise to the same 0–255 image, **the knobs mean the same thing across all
 of them** and switching algorithm is not re-learning the panel. Optical flow is scaled on the
 way in — 8 px/frame reads as full scale, via `motion.FLOW_GAIN` if that needs calibrating for
 a slow wide-angle scene.
@@ -703,7 +704,7 @@ a slow wide-angle scene.
 
 | Name | Field | Type | Range | Default | Description |
 |---|---|---|---|---|---|
-| Algorithm | `motion_algo` | choice | `None`, `MOG2`, `KNN`, `Farneback`, `Lucas-Kanade`, `Frame difference`, `Three-frame difference` | `None` | |
+| Algorithm | `motion_algo` | choice | `None`, `MOG2`, `KNN`, `Farneback`, `Lucas-Kanade`, `Frame difference`, `Three-frame difference`, `Temporal std` | `None` | |
 | Sensitivity | `motion_threshold` | int | 1 … 255 | `25` | Grey levels of change that count as motion. Lower finds more |
 | Noise removal | `motion_open` | int | 0 … 15 | `3` | Morphological open kernel. `0` or `1` disables it |
 
@@ -722,6 +723,14 @@ thing to reach for when the mask is speckled. Past about 9 it starts eating the 
 real objects.
 
 ![Noise removal 0, 3, 9 and 15 on a frame difference](../assets/images/motion_open.jpg)
+
+### Temporal std
+
+Select `Temporal std` to see **Window** (`std_window`, 2–120 frames, default 60)
+and **Gain** (`std_gain`, default 15). From the second frame, the algorithm scales the
+standard deviation of each pixel over the available window and clips the result at 255.
+Changing the window starts a fresh history. Gain works while paused. The heatmap window
+(`heat_window`) smooths the resulting heat separately.
 
 ### Background subtraction — MOG2 and KNN
 

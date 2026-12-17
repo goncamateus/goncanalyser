@@ -136,7 +136,9 @@ class Settings:
     # The only feature that reads more than one frame, so it is also the only one
     # with state behind it — see `features.motion.MotionState`.
     motion_algo: str = "None"  # None | MOG2 | KNN | Farneback | Lucas-Kanade | …
-    # Grey levels, and it means the same thing under all six algorithms: each one
+    std_window: int = 60
+    std_gain: float = 15.0
+    # Grey levels, and it means the same thing under all seven algorithms: each one
     # reports its motion as a 0..255 image before this cuts it into a mask.
     motion_threshold: int = 25
     motion_learning: float = -1.0  # MOG2/KNN adaptation rate; -1 = automatic

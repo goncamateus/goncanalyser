@@ -7,7 +7,7 @@ background model, and a running heat accumulator. All three live in
 `MotionState`, which the *caller* owns — the worker has one, the report exporter
 has its own — so two analyses can run at once without sharing a model.
 
-**Six algorithms, one set of knobs.** Each one measures motion differently, but
+**Seven algorithms, one set of knobs.** Each one measures motion differently, but
 every one of them reports it as a single-channel 0..255 "heat" image, and
 everything after that — threshold, morphology, contours, speed, the heatmap — is
 shared. So `motion_threshold` means the same thing whichever algorithm is
@@ -17,6 +17,7 @@ selected, and switching algorithms does not mean re-learning the panel.
     Farneback                 dense optical flow, magnitude per pixel
     Lucas-Kanade              sparse flow at corners, splatted into an image
     Frame / three-frame diff  plain absolute difference
+    Temporal std              variation within a sliding window
 
 The region of interest is not handled here and does not need to be: `adjust`
 crops before any feature runs, so the frame this module sees *is* the region, and
@@ -41,6 +42,7 @@ MOTION_ALGOS = (
     "Lucas-Kanade",
     "Frame difference",
     "Three-frame difference",
+    "Temporal std",
 )
 
 BOX_COLOR = (0, 200, 255)
@@ -76,7 +78,12 @@ def _key(shape, s: Settings) -> tuple:
         float(s.knn_dist),
         bool(s.knn_shadows),
         _interval(s),
+        _std_window(s) if s.motion_algo == "Temporal std" else None,
     )
+
+
+def _std_window(s: Settings) -> int:
+    return min(120, max(2, int(s.std_window)))
 
 
 def _interval(s: Settings) -> int:
@@ -136,6 +143,9 @@ class MotionState:
         # The last `depth` grey frames, newest last: [-1] is the previous frame,
         # [-2] the one before (three-frame diff), [-N] Farneback's interval.
         self.frames: deque[np.ndarray] = deque(maxlen=depth)
+        self.std_sum: np.ndarray | None = None
+        self.std_squares: np.ndarray | None = None
+        self.previous_heat: np.ndarray | None = None
         self.subtractor = None
         self.heat: np.ndarray | None = None  # the accumulator, float32
         self.heat_now: np.ndarray | None = None  # this frame alone, float32
@@ -151,25 +161,62 @@ class MotionState:
     def update(self, gray: np.ndarray, s: Settings) -> np.ndarray:
         """This frame's heat, 0..255. The three rules above live here."""
         key, depth = _key(gray.shape, s), max(2, _interval(s))
+        temporal = s.motion_algo == "Temporal std"
+        if temporal:
+            depth = _std_window(s)
         if key != self.key or self.index is None:
             self.reset(key, depth)  # rule 3
         elif self.pending == self.index:
+            if temporal:
+                # Reapply a live gain to this sample without smoothing it twice.
+                assert self.heat is not None and self.previous_heat is not None
+                self.heat_now = self._std_heat(s)
+                self.heat[:] = self.previous_heat
+                self._smooth(self.heat_now, s)
             return self.heat_now  # rule 1
         elif self.pending != self.index + 1:
             self.reset(key, depth)  # rule 2
 
-        heat = _measure(self, gray, s)
+        if temporal:
+            self._slide(gray)
+            heat = self._std_heat(s)
+        else:
+            heat = _measure(self, gray, s)
+            self.frames.append(gray)
         if self.heat is None:
             self.heat = np.zeros(gray.shape, np.float32)
+        if temporal:
+            self.previous_heat = self.heat.copy()
+        self._smooth(heat, s)
+        self.ref, self.centres = self.centres, []
+        self.index, self.heat_now = self.pending, heat
+        return heat
+
+    def _slide(self, gray: np.ndarray) -> None:
+        if self.std_sum is None:
+            self.std_sum = np.zeros(gray.shape, np.float64)
+            self.std_squares = np.zeros_like(self.std_sum)
+        assert self.std_squares is not None
+        if len(self.frames) == self.frames.maxlen:
+            oldest = self.frames[0]
+            self.std_sum -= oldest
+            self.std_squares -= np.square(oldest, dtype=np.float64)
+        self.frames.append(gray.copy())
+        cv2.accumulate(gray, self.std_sum)
+        cv2.accumulateSquare(gray, self.std_squares)
+
+    def _std_heat(self, s: Settings) -> np.ndarray:
+        assert self.std_sum is not None and self.std_squares is not None
+        count = len(self.frames)
+        variance = self.std_squares / count - np.square(self.std_sum / count)
+        std = np.sqrt(np.maximum(variance, 0))
+        return np.clip(std * s.std_gain, 0, 255).astype(np.float32)
+
+    def _smooth(self, heat: np.ndarray, s: Settings) -> None:
         # An exponential average, not a true N-frame window: one call, no ring
         # buffer, and the difference is a soft tail rather than a hard cutoff.
         # ponytail: swap for a deque of frames if a hard cutoff is ever needed.
         cv2.accumulateWeighted(heat, self.heat, 1.0 / max(1, int(s.heat_window)))
-
-        self.frames.append(gray)
-        self.ref, self.centres = self.centres, []
-        self.index, self.heat_now = self.pending, heat
-        return heat
 
 
 def _measure(state: MotionState, gray: np.ndarray, s: Settings) -> np.ndarray:
@@ -296,7 +343,11 @@ def run(frame: np.ndarray, s: Settings, out, state: MotionState | None = None) -
     single-frame caller pass, and motion between one frame and no other frame is
     not a defined quantity.
     """
-    if s.motion_algo == "None" or state is None:
+    if state is None:
+        return
+    if s.motion_algo == "None":
+        if state.std_sum is not None:
+            state.reset(None)  # release the sliding window when motion is disabled
         return
 
     gray = to_gray(frame)

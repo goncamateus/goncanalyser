@@ -68,6 +68,43 @@ def test_moving_and_stationary_squares(base, algo):
     assert set(moving.rows["motion"][0]) == {"x", "y", "w", "h", "area", "speed"}
 
 
+def test_temporal_std_tracks_a_sliding_window():
+    s = Settings(motion_algo="Temporal std", std_window=3, std_gain=2.0)
+    state = MotionState()
+    values = [240, 240, 240, 220, 240, 220, 0, 255]
+    for i, value in enumerate(values):
+        gray = np.array([[255, value]], np.uint8)
+        heat = state.at(i).update(gray, s)
+        expected = min(255, 2 * np.std(values[max(0, i - 2):i + 1]))
+        np.testing.assert_allclose(heat, [[0, expected]], atol=1e-4)
+
+
+def test_temporal_std_paused_gain_and_resets():
+    s = Settings(motion_algo="Temporal std", heat_window=1)
+    state = MotionState()
+    a = np.full((4, 5), 210, np.uint8)
+    b = a + 10
+    assert not state.at(0).update(a, s).any()
+    assert np.all(state.at(1).update(b, s) == 75)
+    assert np.all(state.at(1).update(b, replace(s, std_gain=1)) == 5)
+    assert np.all(state.heat == 5)
+    assert len(state.frames) == 2
+    assert not state.at(3).update(a, s).any()
+    assert np.all(state.at(4).update(b, s) == 75)
+    assert not state.at(4).update(b, replace(s, std_window=4)).any()
+    assert not state.at(5).update(a[:2], s).any()
+
+
+def test_disabling_temporal_std_releases_history():
+    s = Settings(motion_algo="Temporal std")
+    _, state = play(clip(3), s)
+    play(clip(0, 1), Settings(), state, start=5)
+    assert not state.frames
+    assert state.std_sum is state.std_squares is state.previous_heat is None
+    _, state = play(clip(0, 1), s, state, start=6)
+    assert not state.heat_now.any()
+
+
 def test_paused_frame_does_not_advance_model(base):
     images = clip(8)
     first, model = play(images, base)

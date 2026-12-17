@@ -684,7 +684,7 @@ encontrar os vãos entre seus objetos em vez dos objetos.
 
 ### O que faz
 
-O único recurso que mede o eixo do tempo, o que o torna também o único com estado por trás. Seis
+O único recurso que mede o eixo do tempo, o que o torna também o único com estado por trás. Sete
 algoritmos, todos reportando a mesma coisa: uma imagem de movimento 0–255, que um único limiar
 **Sensitivity** compartilhado então corta em uma máscara.
 
@@ -695,9 +695,10 @@ algoritmos, todos reportando a mesma coisa: uma imagem de movimento 0–255, que
 | `Farneback` | Fluxo óptico denso | Quando a *forma* da coisa em movimento importa |
 | `Lucas-Kanade` | Fluxo esparso em cantos rastreados, cada vetor pintado como um disco | Rápido, mas um disco não é uma segmentação |
 | `Frame difference` | Diferença absoluta simples | O mais simples possível, sem modelo, sem adaptação |
+| `Temporal std` | Desvio padrão por pixel | Mudanças lentas, vibração e cintilação |
 | `Three-frame difference` | Mínimo de duas diferenças consecutivas | Elimina o fantasma que a diferença simples deixa *atrás* do objeto |
 
-Como os seis normalizam para a mesma imagem 0–255, **os controles significam a mesma coisa em
+Como os sete normalizam para a mesma imagem 0–255, **os controles significam a mesma coisa em
 todos eles** e trocar de algoritmo não é reaprender o painel. O fluxo óptico é escalado na
 entrada — 8 px/quadro lê como escala cheia, via `motion.FLOW_GAIN` caso isso precise de
 calibração para uma cena lenta e grande-angular.
@@ -708,7 +709,7 @@ calibração para uma cena lenta e grande-angular.
 
 | Nome | Campo | Tipo | Faixa | Padrão | Descrição |
 |---|---|---|---|---|---|
-| Algorithm | `motion_algo` | escolha | `None`, `MOG2`, `KNN`, `Farneback`, `Lucas-Kanade`, `Frame difference`, `Three-frame difference` | `None` | |
+| Algorithm | `motion_algo` | escolha | `None`, `MOG2`, `KNN`, `Farneback`, `Lucas-Kanade`, `Frame difference`, `Three-frame difference`, `Temporal std` | `None` | |
 | Sensitivity | `motion_threshold` | int | 1 … 255 | `25` | Níveis de cinza de mudança que contam como movimento. Menor encontra mais |
 | Noise removal | `motion_open` | int | 0 … 15 | `3` | Kernel de abertura morfológica. `0` ou `1` desliga |
 
@@ -727,6 +728,14 @@ primeira coisa a buscar quando a máscara está manchada. Acima de uns 9 ela com
 partes finas de objetos reais.
 
 ![Remoção de ruído 0, 3, 9 e 15 em uma diferença de quadros](../assets/images/motion_open.jpg)
+
+### Temporal std
+
+Selecione `Temporal std` para ver **Window** (`std_window`, 2–120 quadros, padrão 60)
+e **Gain** (`std_gain`, padrão 15). A partir do segundo quadro, o algoritmo multiplica
+o desvio padrão de cada pixel na janela disponível pelo ganho e limita o resultado a 255.
+Alterar a janela reinicia o histórico. O ganho funciona durante a pausa. A janela do mapa
+de calor (`heat_window`) suaviza o resultado separadamente.
 
 ### Subtração de fundo — MOG2 e KNN
 
