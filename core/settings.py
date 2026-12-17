@@ -22,6 +22,7 @@ VIEWS = (
     "Grayscale",
     "Threshold",
     "Edges",
+    "DoG",
     "Contour mask",
     "Motion mask",
     "Motion heatmap",
@@ -98,6 +99,9 @@ class Settings:
 
     # --- Structures: edges ---
     edge_kind: str = "None"  # None | Canny | Sobel | Laplacian
+    dog_sigma1: float = 2.0
+    dog_sigma2: float = 10.0
+    dog_gain: float = 8.0
     canny_lo: int = 100
     canny_hi: int = 200
     sobel_k: int = 3

@@ -98,6 +98,14 @@ def blob_detector(s: Settings) -> cv2.SimpleBlobDetector:
 def run(frame: np.ndarray, s: Settings, out, state=None) -> None:
     gray = to_gray(frame)
 
+    if s.view == "DoG":
+        # Keep both signs of the response, with flat areas at middle grey.
+        pixels = gray.astype(np.float32)
+        fine = cv2.GaussianBlur(pixels, (0, 0), max(0.1, s.dog_sigma1))
+        coarse = cv2.GaussianBlur(pixels, (0, 0), max(0.1, s.dog_sigma2))
+        dog = np.rint(128 + s.dog_gain * (fine - coarse))
+        out.canvases["DoG"] = to_bgr(np.clip(dog, 0, 255).astype(np.uint8))
+
     if s.edge_kind != "None":
         edges = edge_map(gray, s)
         out.canvases["Edges"] = to_bgr(edges)

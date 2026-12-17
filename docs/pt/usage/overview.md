@@ -69,6 +69,7 @@ desenhadas *por cima* da que você escolheu.
 | `Grayscale` | Image Adjustment | Canal único do quadro pré-processado, como BGR |
 | `Threshold` | Image Adjustment | O que o localizador de contornos lê. Derivado em Binary/`Level` mesmo quando o combo de limiar diz `None` |
 | `Edges` | Structures | Canny, Sobel ou Laplaciano |
+| `DoG` | Structures | Diferença de gaussianas |
 | `Contour mask` | Structures | Contornos preenchidos — a máscara que o otimizador pontua |
 | `Motion mask` | Motion | O primeiro plano extraído |
 | `Motion heatmap` | Motion | Média exponencial do movimento, `COLORMAP_JET`, ponderada por pixel pelo próprio calor |

@@ -511,6 +511,13 @@ pequenos; kernels grandes o suavizam em uma resposta larga.
 
 ---
 
+## Diferença de gaussianas (DoG)
+
+Escolha `DoG` no visualizador. Em **Structures**, ajuste **Sigma 1** (`dog_sigma1`, 2 px)
+e **Sigma 2** (`dog_sigma2`, 10 px) para destacar detalhes de uma faixa de tamanhos.
+A vista subtrai a segunda imagem suavizada da primeira. **Gain** (`dog_gain`, 8) amplia
+a diferença em torno do cinza 128. Trocar as escalas inverte o contraste sem alterar as medidas.
+
 ## Hough
 
 **Aba:** Structures

@@ -68,6 +68,7 @@ whichever one you picked.
 | `Grayscale` | Image Adjustment | Single channel of the preprocessed frame, as BGR |
 | `Threshold` | Image Adjustment | What the contour finder reads. Derived at Binary/`Level` even when the threshold combo says `None` |
 | `Edges` | Structures | Canny, Sobel or Laplacian |
+| `DoG` | Structures | Difference of Gaussians |
 | `Contour mask` | Structures | Filled contours — the mask the optimiser scores |
 | `Motion mask` | Motion | The extracted foreground |
 | `Motion heatmap` | Motion | Exponential average of motion, `COLORMAP_JET`, weighted per pixel by its own heat |

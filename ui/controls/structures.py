@@ -27,6 +27,11 @@ class StructuresTab(Section):
                   "both be 0", field="sobel_dy", cast=int)
         self.knob("Laplacian kernel", 1, 31, 3, tip="odd", field="lap_k", cast=int)
 
+        self.group("Difference of Gaussians — DoG view")
+        self.knob("Sigma 1 (px)", 0.1, 30, 2, 10, field="dog_sigma1")
+        self.knob("Sigma 2 (px)", 0.1, 30, 10, 10, field="dog_sigma2")
+        self.knob("Gain", 0, 30, 8, 10, field="dog_gain")
+
         self.group("Hough")
         self.combo(HOUGH, field="hough_kind")
         self.knob("Votes", 1, 400, 120, tip="accumulator threshold — how much evidence a "

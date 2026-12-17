@@ -508,6 +508,13 @@ kernels; large kernels smooth it into a broad response.
 
 ---
 
+## Difference of Gaussians (DoG)
+
+Choose `DoG` in the viewer. Under **Structures**, set **Sigma 1** (`dog_sigma1`, 2 px)
+and **Sigma 2** (`dog_sigma2`, 10 px) to isolate a range of detail sizes. The view subtracts
+the second blur from the first. **Gain** (`dog_gain`, 8) scales the difference around grey
+128. Swapping the two scales reverses contrast. Measurements stay unchanged.
+
 ## Hough
 
 **Tab:** Structures

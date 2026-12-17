@@ -5,7 +5,7 @@ import numpy as np
 import pytest
 
 from core.pipeline import Result
-from core.settings import Settings
+from core.settings import VIEWS, Settings
 from features import adjust
 from features.structure import CORNERS, EDGES, run
 
@@ -32,6 +32,32 @@ def test_edges(square):
     for kind in EDGES[1:]:
         got = analyse(replace(base, edge_kind=kind))
         assert got.canvases["Edges"].shape == frame.shape, kind
+
+
+@pytest.mark.parametrize("value", [0, 37, 255])
+def test_dog_flat_frame(value):
+    out = Result()
+    run(np.full((23, 31, 3), value, np.uint8), Settings(view="DoG"), out)
+    assert "DoG" in VIEWS
+    image = out.canvases["DoG"]
+    assert image.dtype == np.uint8
+    assert image.shape == (23, 31, 3)
+    assert np.all(image == 128)
+
+
+def test_dog_preserves_signed_contrast_and_leaves_edges_alone(square):
+    frame, base, analyse = square
+    s = replace(base, edge_kind="Canny")
+    before = analyse(s)
+    assert "DoG" not in before.canvases
+    out = analyse(replace(s, view="DoG", dog_sigma1=1.0, dog_sigma2=4.0, dog_gain=3.0))
+    gray = frame[:, :, 0].astype(np.float32)
+    delta = cv2.GaussianBlur(gray, (0, 0), 1) - cv2.GaussianBlur(gray, (0, 0), 4)
+    expected = np.clip(np.rint(128 + 3 * delta), 0, 255).astype(np.uint8)
+    np.testing.assert_array_equal(out.canvases["DoG"][:, :, 0], expected)
+    assert expected.min() == 0 and expected.max() == 255
+    np.testing.assert_array_equal(out.canvases["Edges"], before.canvases["Edges"])
+    assert out.metrics == before.metrics
 
 
 def test_lines(square):
